@@ -25,7 +25,7 @@ CONTRACT_ID=
 TOKEN_ID=
 ADMIN_PUBLIC=
 ANCHOR_HOME_DOMAIN=testanchor.stellar.org
-DATABASE_URL=./data/invoicefloat.db
+DATABASE_URL=./data/advanta.db
 ```
 
 Frontend (public): `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_CONTRACT_ID`,

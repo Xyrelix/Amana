@@ -8,7 +8,7 @@ Mock the fiat payout. Anything else goes on the roadmap slide.
 ## 2. Repo layout
 
 ```
-invoicefloat/
+advanta/
   contracts/invoice_float/
     Cargo.toml
     src/lib.rs

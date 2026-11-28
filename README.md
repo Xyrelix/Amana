@@ -25,7 +25,7 @@ Cash flow, not skill, is what breaks small businesses.
 ```
 Next.js frontend  <-->  Node.js backend  <-->  Soroban RPC / Horizon
    (Freighter)         (indexer, API)               |
-                                              InvoiceFloat contract
+                                              Advanta contract
                                               (escrow + advance + pool)
 ```
 
@@ -39,7 +39,7 @@ Next.js frontend  <-->  Node.js backend  <-->  Soroban RPC / Horizon
 Prerequisites: Rust, Stellar CLI, Node.js 20+.
 
 ```bash
-git clone <repo> && cd invoicefloat
+git clone <repo> && cd advanta
 cp .env.example .env
 
 # 1. Build and deploy everything, seed demo accounts
