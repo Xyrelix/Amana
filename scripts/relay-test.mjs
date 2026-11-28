@@ -1,7 +1,10 @@
 // Isolated end-to-end check of the relayer against a deployed test vault (INTEGRATION.md section 6).
 // Run from the repo root:
 //   VAULT=C... PAYEE=G... RECIPIENT_SECRET=S... STRANGER=G... node scripts/relay-test.mjs
-// Expects: in-policy payment succeeds; unknown payee, over-cap and wrong-key payments are rejected.
+// Expects: in-policy payments succeed; unknown payee, over-cap, bad-signature and zero-amount
+// payments are rejected with the vault's specific reason. Spends 100 MUSDC per run, so use a
+// payee rule with at least that much room left in the period. The vault also needs the funds:
+// the over-cap case fails on the rule before any balance check, but the in-policy ones transfer.
 import { createRequire } from "node:module";
 
 process.loadEnvFile(".env");
@@ -22,26 +25,28 @@ async function pay(payee, amount, signer = recipient) {
 }
 
 let failed = 0;
-async function expect(name, ok, fn) {
+// expected: null for a payment that must succeed, or the PolicyError code it must be rejected with.
+async function expect(name, expected, fn) {
   try {
     const r = await fn();
-    console.log(ok ? `PASS ${name}: ${r.hash}` : `FAIL ${name}: succeeded but should have been rejected`);
-    if (!ok) failed++;
+    console.log(expected === null ? `PASS ${name}: ${r.hash}` : `FAIL ${name}: succeeded but should have been rejected (${expected})`);
+    if (expected !== null) failed++;
   } catch (e) {
-    const why = String(e.message).split("\n")[0].slice(0, 160);
-    // A rejection only counts if the vault refused it during simulation, not some other error.
-    const good = !ok && e instanceof PolicyError;
-    console.log(good ? `PASS ${name}: rejected by vault: ${why}` : `FAIL ${name}: ${e instanceof PolicyError ? "policy" : "other"} error: ${why}`);
+    const got = e instanceof PolicyError ? e.code : "other";
+    const good = expected !== null && got === expected;
+    const why = e instanceof PolicyError ? e.reason : String(e.message).split("\n")[0].slice(0, 160);
+    console.log(good ? `PASS ${name}: ${got} - "${why}"` : `FAIL ${name}: expected ${expected ?? "success"}, got ${got}: ${why}`);
     if (!good) failed++;
   }
 }
 
 const MUSDC = 10_000_000n; // 7 decimals
-await expect("in-policy 100 MUSDC to school", true, () => pay(PAYEE, String(100n * MUSDC)));
-await expect("unknown payee", false, () => pay(STRANGER, String(1n * MUSDC)));
-await expect("over cap (cap 300/week, 100 spent, ask 250)", false, () => pay(PAYEE, String(250n * MUSDC)));
-await expect("wrong signing key", false, () => pay(PAYEE, String(10n * MUSDC), Keypair.random()));
-await expect("second in-policy payment (100 more, total 200)", true, () => pay(PAYEE, String(100n * MUSDC)));
+await expect("in-policy 50 MUSDC to school", null, () => pay(PAYEE, String(50n * MUSDC)));
+await expect("unknown payee", "NotAllowed", () => pay(STRANGER, String(1n * MUSDC)));
+await expect("over cap (ask far more than any cap)", "OverCap", () => pay(PAYEE, String(100_000n * MUSDC)));
+await expect("wrong signing key", "BadSignature", () => pay(PAYEE, String(10n * MUSDC), Keypair.random()));
+await expect("zero amount", "NotAllowed", () => pay(PAYEE, "0"));
+await expect("another in-policy 50 MUSDC", null, () => pay(PAYEE, String(50n * MUSDC)));
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
 process.exit(failed ? 1 : 0);

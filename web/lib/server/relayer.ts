@@ -20,7 +20,35 @@ export interface Signed extends TransferInput {
 }
 
 // Thrown when simulation rejects the payment, e.g. the vault's __check_auth refused it.
-export class PolicyError extends Error {}
+// `code` is stable for the UI; `reason` is plain language for the recipient.
+export class PolicyError extends Error {
+  code = "Rejected";
+  reason = "The vault rejected this payment.";
+}
+
+// Mirrors `enum Error` in contracts/amana_vault/src/lib.rs.
+const VAULT_ERRORS: Record<number, { code: string; reason: string }> = {
+  1: { code: "AlreadyInit", reason: "This vault is already set up." },
+  2: { code: "NotAllowed", reason: "This payee isn't on the allowed list. Ask the sender to approve it." },
+  3: { code: "BadArgs", reason: "The payment details are invalid." },
+  4: { code: "OverCap", reason: "This payment is over the limit for this period. Ask the sender to approve it." },
+};
+
+// The simulation error text is only "Error(Auth, InvalidAction)"; the vault's own error code is in
+// the diagnostic events, just before the generic auth failure.
+function classify(events: unknown[]): { code: string; reason: string } {
+  // SDK 17 event objects expose their plain shape only through toJSON, so round-trip them.
+  const plain = events.map((e) => JSON.parse(JSON.stringify(e, (_k, x) => (typeof x === "bigint" ? x.toString() : x))));
+  const errors = plain
+    .map((e) => e?.event?.body?.v0?.topics)
+    .filter((t) => t?.[0]?.symbol === "error")
+    .map((t) => t[1]?.error);
+  for (const err of errors) if (err?.contract in VAULT_ERRORS) return VAULT_ERRORS[err.contract];
+  // ed25519_verify traps on a bad signature instead of returning one of the vault's errors.
+  if (errors.some((err) => err && "crypto" in err))
+    return { code: "BadSignature", reason: "The payment wasn't signed with the recipient's key." };
+  return { code: "Rejected", reason: "The vault rejected this payment." };
+}
 
 const LEDGER_WINDOW = 120; // ~10 minutes at 5s per ledger
 
@@ -110,7 +138,11 @@ export async function submitTransfer(s: Signed): Promise<{ hash: string }> {
 
   // Simulation runs the vault's __check_auth, so a policy rejection surfaces here, before any fee is spent.
   const sim = await server.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new PolicyError(sim.error);
+  if (rpc.Api.isSimulationError(sim)) {
+    const err = new PolicyError(sim.error);
+    Object.assign(err, classify(sim.events ?? []));
+    throw err;
+  }
 
   // ponytail: no per-recipient rate limit or sponsored-fee cap yet (IMPLEMENTATION.md section 7)
   const ready = rpc.assembleTransaction(tx, sim).build();
