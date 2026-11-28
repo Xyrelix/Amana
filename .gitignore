@@ -3,3 +3,7 @@ target/
 .env
 node_modules/
 data/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+test_snapshots/
