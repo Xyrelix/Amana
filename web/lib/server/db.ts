@@ -32,7 +32,11 @@ async function sql(): Promise<postgres.Sql> {
     )`).then(() => s`CREATE INDEX IF NOT EXISTS requests_vault ON requests (vault, status)`)
     // Hash of the sender's on-chain approve_once transaction. Unique, so one approval can't back two requests.
     .then(() => s`ALTER TABLE requests ADD COLUMN IF NOT EXISTS approval_tx TEXT`)
-    .then(() => s`CREATE UNIQUE INDEX IF NOT EXISTS requests_approval_tx ON requests (approval_tx)`);
+    .then(() => s`CREATE UNIQUE INDEX IF NOT EXISTS requests_approval_tx ON requests (approval_tx)`)
+    .then(() => s`CREATE INDEX IF NOT EXISTS vaults_sender ON vaults (sender)`)
+    // Which payees to look up on-chain for a vault. The rules themselves live on-chain.
+    .then(() => s`CREATE TABLE IF NOT EXISTS vault_payees (
+      vault TEXT NOT NULL, payee TEXT NOT NULL, PRIMARY KEY (vault, payee))`);
   await g.__schema;
   return s;
 }
@@ -57,6 +61,21 @@ export async function addVault(id: string, sender: string, recipientKey: string)
 export async function getVault(id: string) {
   const s = await sql();
   return (await s<Vault[]>`SELECT * FROM vaults WHERE id = ${id}`)[0];
+}
+
+export async function listVaultsBySender(sender: string) {
+  const s = await sql();
+  return s<Vault[]>`SELECT * FROM vaults WHERE sender = ${sender} ORDER BY created_at DESC`;
+}
+
+export async function addPayee(vault: string, payee: string) {
+  const s = await sql();
+  await s`INSERT INTO vault_payees (vault, payee) VALUES (${vault}, ${payee}) ON CONFLICT DO NOTHING`;
+}
+
+export async function listPayees(vault: string) {
+  const s = await sql();
+  return (await s<{ payee: string }[]>`SELECT payee FROM vault_payees WHERE vault = ${vault} ORDER BY payee`).map((r) => r.payee);
 }
 
 export async function addRequest(vault: string, payee: string, amount: string, note: string | null) {

@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 
 process.loadEnvFile(".env");
 const { Keypair } = createRequire(new URL("../web/package.json", import.meta.url))("@stellar/stellar-sdk");
-const { approveOnChain } = await import("../web/lib/approve.ts");
+const { approveOnChain } = await import("../web/lib/vault-tx.ts");
 
 const API = process.env.API_URL ?? "http://127.0.0.1:3000";
 const { VAULT, PAYEE, SENDER_SECRET, RECIPIENT_SECRET, WRONG_FN_TX, FOREIGN_TX } = process.env;

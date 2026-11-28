@@ -40,7 +40,7 @@ export default function Approve() {
       if (vault.sender !== address)
         throw new Error("This vault belongs to a different wallet. Switch to the sender's account in Freighter.");
       setPhase("Confirm in your wallet…");
-      const { approveOnChain } = await import("@/lib/approve");
+      const { approveOnChain } = await import("@/lib/vault-tx");
       const hash = await approveOnChain({
         vault: r.vault, payee: r.payee, amount: r.amount, source: address,
         sign: (xdr) => signXdr(xdr, address),

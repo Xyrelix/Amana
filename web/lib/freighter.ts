@@ -1,4 +1,14 @@
-import { getNetwork, isConnected, requestAccess, signTransaction } from "@stellar/freighter-api";
+import { getAddress, getNetwork, isConnected, requestAccess, signTransaction } from "@stellar/freighter-api";
+
+// The wallet's address if this site was already allowed (no popup), otherwise null.
+export async function currentAddress(): Promise<string | null> {
+  try {
+    const res = await getAddress();
+    return res.error || !res.address ? null : res.address;
+  } catch {
+    return null;
+  }
+}
 
 // Asks the wallet to sign a transaction; the user confirms in the Freighter popup.
 export async function signXdr(txXdr: string, address: string): Promise<string> {

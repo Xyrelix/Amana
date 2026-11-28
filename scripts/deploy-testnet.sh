@@ -33,6 +33,7 @@ set_var() { sed -i "s|^$1=.*|$1=$2|" .env; }
 set_var TOKEN_ID "$TOKEN_ID"
 set_var NEXT_PUBLIC_TOKEN_ID "$TOKEN_ID"
 set_var VAULT_WASM_HASH "$VAULT_WASM_HASH"
+set_var NEXT_PUBLIC_VAULT_WASM_HASH "$VAULT_WASM_HASH"
 set_var RELAYER_SECRET "$(stellar keys secret relayer)"
 
 echo "TOKEN_ID=$TOKEN_ID"

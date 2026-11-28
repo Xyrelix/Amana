@@ -54,6 +54,16 @@ export const cashOut = (b: { account: string; asset: string; amount: string }) =
 
 export interface Vault { id: string; sender: string; recipient_key: string; created_at: number }
 export const getVault = (id: string) => call<Vault>(`/vaults/${id}`);
+export const listVaults = (sender: string) => call<Vault[]>(`/vaults?sender=${sender}`);
+
+// `initTx` is the hash of the sender's own init transaction; the server verifies it on the ledger.
+export const registerVault = (b: { id: string; sender: string; recipientKey: string; initTx: string }) =>
+  call<Vault>("/vaults", post(b));
+
+export interface RuleState { payee: string; category: string; cap: string; period: number; spent: string }
+export interface VaultState { balance: string; rules: RuleState[] }
+export const getVaultState = (id: string) => call<VaultState>(`/vaults/${id}/state`);
+export const addPayee = (id: string, payee: string) => call<{ ok: boolean }>(`/vaults/${id}/payees`, post({ payee }));
 
 export interface TransferInput { vault: string; payee: string; amount: string }
 export interface Prepared { nonce: string; validUntilLedger: number; payloadHex: string }
