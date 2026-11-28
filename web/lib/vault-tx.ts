@@ -36,9 +36,24 @@ async function run(
   const sent = await server.sendTransaction(signed);
   if (sent.status === "ERROR") throw new Error("The network rejected this action.");
 
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+  const done = await confirm(server, sent.hash);
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error("The action did not confirm on-chain.");
   return { hash: sent.hash, returnValue: done.returnValue ? scValToNative(done.returnValue) : undefined };
+}
+
+// Waits for the ledger's verdict, riding out brief RPC outages. A dropped poll must not make a
+// transaction that landed look failed: the user would retry, and could fund a vault twice.
+async function confirm(server: rpc.Server, hash: string) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const res = await server.getTransaction(hash);
+      if (res.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) return res;
+    } catch {
+      // network blip: keep polling
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error(`Couldn't confirm transaction ${hash} yet. Check it before retrying: it may still go through.`);
 }
 
 const call = (contract: string, fn: string, args: xdr.ScVal[]) =>

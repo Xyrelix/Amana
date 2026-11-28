@@ -150,8 +150,18 @@ export async function submitTransfer(s: Signed): Promise<{ hash: string }> {
   const sent = await server.sendTransaction(ready);
   if (sent.status === "ERROR") throw new Error("relay failed: " + JSON.stringify(sent.errorResult));
 
-  // ponytail: poll inline; fine for a few seconds on testnet, move to a status endpoint if slower
-  const done = await server.pollTransaction(sent.hash, { attempts: 20 });
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`transaction ${done.status}`);
-  return { hash: sent.hash };
+  // ponytail: poll inline; fine for a few seconds on testnet, move to a status endpoint if slower.
+  // Rides out brief RPC outages so a payment that landed is never reported as failed.
+  for (let i = 0; i < 30; i++) {
+    try {
+      const done = await server.getTransaction(sent.hash);
+      if (done.status === rpc.Api.GetTransactionStatus.SUCCESS) return { hash: sent.hash };
+      if (done.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error("transaction FAILED");
+    } catch (e) {
+      if ((e as Error).message === "transaction FAILED") throw e;
+      // network blip: keep polling
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error(`Couldn't confirm payment ${sent.hash} yet. Check it before retrying: it may still go through.`);
 }

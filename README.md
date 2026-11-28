@@ -95,8 +95,15 @@ stellar contract invoke --id $TOKEN_ID --source issuer --network testnet -- \
 
 ## Demo script (3 minutes)
 
-Preparation: two browser profiles (sender with Freighter, recipient without), a
-funded sender wallet, and the recipient's public key copied from their page.
+Preparation: with the app running, `node scripts/demo-seed.mjs` creates and funds the
+test accounts, tops the sender up with MUSDC, and sets up a fresh vault with three
+rules and 600 MUSDC. It prints the console and recipient links and the addresses to
+type. Run it again to reset between rehearsals. Then use two browser profiles: the
+sender's with Freighter (import `stellar keys secret sender`), and the recipient's
+(import `stellar keys secret recipient` on the recipient page).
+
+To show vault creation live instead, create one from the console with the recipient's
+public key, then add rules and money as in steps 1 to 3.
 
 1. Sender connects Freighter and creates a vault with the recipient's public key.
 2. Sender adds rules: School fees (cap, per term), Rent (cap, per month).
