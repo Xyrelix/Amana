@@ -1,0 +1,66 @@
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export type RequestStatus = "pending" | "approved" | "declined" | "used";
+
+export interface PayRequest {
+  id: number;
+  vault: string;
+  payee: string;
+  amount: string; // stroops, as a string (i128 does not fit a JS number)
+  note: string | null;
+  status: RequestStatus;
+  created_at: number;
+}
+
+export interface Withdrawal {
+  id: string;
+  status: "pending" | "completed";
+  simulated: boolean;
+  fiatCurrency: string;
+  fiatAmount: string;
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json" },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+  return body as T;
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export const getRequest = (id: number) => call<PayRequest>(`/requests/${id}`);
+
+export const listRequests = (vault: string, status?: RequestStatus) =>
+  call<PayRequest[]>(`/requests?vault=${vault}${status ? `&status=${status}` : ""}`);
+
+export const createRequest = (b: { vault: string; payee: string; amount: string; note?: string }) =>
+  call<PayRequest>("/requests", post(b));
+
+export const setRequestStatus = (id: number, status: "approved" | "declined" | "used") =>
+  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+
+export const cashOut = (b: { account: string; asset: string; amount: string }) =>
+  call<Withdrawal>("/cashout", post(b));
+
+// Amounts: 7 decimals on chain. "12.5" <-> "125000000".
+export function toStroops(input: string): string {
+  const s = input.trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(s)) throw new Error("Enter an amount like 25 or 25.50");
+  const [whole, frac = ""] = s.split(".");
+  const out = BigInt(whole + frac.padEnd(7, "0")).toString();
+  if (out === "0") throw new Error("Amount must be more than zero");
+  return out;
+}
+
+export function fromStroops(stroops: string): string {
+  const s = BigInt(stroops).toString().padStart(8, "0");
+  const frac = s.slice(-7).replace(/0+$/, "");
+  const whole = Number(s.slice(0, -7)).toLocaleString("en-US");
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

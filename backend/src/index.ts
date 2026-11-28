@@ -65,6 +65,12 @@ app.get("/requests", (req, res) => {
   res.json(listRequests(vault, status as RequestStatus | undefined));
 });
 
+app.get("/requests/:id", (req, res) => {
+  const request = getRequest(Number(req.params.id));
+  if (!request) throw new HttpError(404, "request not found");
+  res.json(request);
+});
+
 // pending -> approved | declined (sender), approved -> used (recipient after paying)
 const NEXT: Record<string, RequestStatus[]> = {
   approved: ["pending"],
