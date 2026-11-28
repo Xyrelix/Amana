@@ -1,76 +1,98 @@
-# Advanta
+# Amana
 
-Get paid today for work you invoiced this week. Advanta is a Stellar/Soroban
-payments platform for freelancers and small businesses. Clients pay into a milestone
-escrow, and while the client is still reviewing, a liquidity pool advances the
-freelancer ~90% of the invoice instantly. When the escrow releases, the pool is
-repaid automatically and the freelancer receives the remainder.
+Money that arrives with its purpose attached.
+
+Amana is a remittance protocol on Stellar. A diaspora sender funds a family
+member's **policy vault**, a Soroban smart account whose spending rules are
+enforced on-chain. School fees can only go to the school. Rent goes to the
+landlord. The weekly allowance is capped. Anything outside the rules needs the
+sender's one-tap approval.
 
 ## The problem
 
-Freelancers in Africa wait weeks to be paid, then lose more to conversion fees.
-Cash flow, not skill, is what breaks small businesses.
+Nigeria receives tens of billions of dollars in remittances every year, and
+senders still face the same issues:
+- **Trust:** "Will it be spent on what I intended?"
+- **FX loss:** fees and bad rates between GBP/EUR/USD and naira.
+- **Friction:** recipients need XLM, wallets and exchanges just to get started.
 
 ## How it works
 
-1. Freelancer creates an invoice; the client funds a Soroban escrow in USDC.
-2. Freelancer delivers; while the client reviews, they can request an advance.
-3. The LP pool pays ~90% of the invoice to the freelancer immediately (fee applies).
-4. The client approves (or the review window expires), the escrow releases, the
-   pool is repaid principal + fee, and the freelancer gets the remainder.
-5. The freelancer cashes out to local currency via a Stellar anchor (SEP-24).
+1. **Sender** creates a link for a recipient and sets rules, for example:
+   - School: pay to the school's address only, up to X per term
+   - Rent: pay to the landlord's address only, up to Y per month
+   - Allowance: up to Z per week to the recipient's own cash-out account
+2. **Sender funds the vault** in any supported asset. A Stellar path payment
+   converts it to the settlement stablecoin.
+3. **Recipient** spends from the vault in the app. The contract itself checks
+   every transfer against the rules.
+4. **Out-of-policy request?** The recipient taps "Ask sender." The sender approves
+   once, and the vault allows that single payment.
+5. **Cash-out:** the allowance goes to the recipient's own Stellar account, then
+   through an anchor (SEP-24) to local currency.
+
+## Why it needs Stellar
+
+| Stellar feature | Used for |
+|---|---|
+| Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app |
+| Path payments | Sender pays in one asset; funds land as the settlement asset in one atomic step |
+| Sponsored reserves | Recipient account and trustline need no XLM from the recipient |
+| Fee-bump / relayer | Recipient signs only; the backend pays fees |
+| Anchors (SEP-24) | Cash-out to local currency |
 
 ## Architecture
 
 ```
-Next.js frontend  <-->  Node.js backend  <-->  Soroban RPC / Horizon
-   (Freighter)         (indexer, API)               |
-                                              Advanta contract
-                                              (escrow + advance + pool)
+ Sender app (Next.js)          Recipient app (Next.js, mobile-first)
+   Freighter                      passkey or key held in-app
+        \                          /
+         \                        /
+          Node.js backend (relayer, indexer, requests, anchor)
+                       |
+              Soroban RPC / Horizon
+                       |
+              AmanaVault contract (custom account)
 ```
 
-- `contracts/` Soroban smart contract (Rust)
-- `backend/` Node.js API, event indexer, anchor integration
-- `frontend/` Next.js app with Freighter wallet
-- `scripts/` one-command deploy and demo seeding
+## Repo layout
+
+- `contracts/amana_vault/` Soroban policy vault (Rust)
+- `backend/` relayer, event indexer, approval requests, anchor adapter
+- `frontend/` Next.js: sender console and recipient app
+- `scripts/` one-command testnet deploy and demo seed
 
 ## Quick start (testnet)
 
 Prerequisites: Rust, Stellar CLI, Node.js 20+.
 
 ```bash
-git clone <repo> && cd advanta
 cp .env.example .env
-
-# 1. Build and deploy everything, seed demo accounts
 ./scripts/deploy-testnet.sh
-
-# 2. Start backend
 cd backend && npm install && npm run dev
-
-# 3. Start frontend
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:3000 and connect Freighter set to Testnet.
-
 ## Demo script (3 minutes)
 
-1. Client creates an invoice for 500 mUSDC and funds escrow.
-2. Freelancer requests an advance and receives 450 mUSDC in seconds.
-3. Client approves; escrow releases; pool is repaid with fee; freelancer gets the rest.
-4. Freelancer starts a (simulated) NGN cash-out.
+1. Sender sets up a vault: School (cap), Rent (cap), Weekly allowance.
+2. Sender funds it by converting GBP stablecoin to the settlement asset.
+3. Recipient pays the school: succeeds.
+4. Recipient tries to pay an unknown address: the contract rejects it.
+5. Recipient taps "Ask sender"; the sender approves once; the payment succeeds.
+6. Recipient cashes out the allowance (simulated anchor on testnet).
 
 ## Status
 
 | Feature | Status |
 |---|---|
-| Milestone escrow | Done |
-| Advance + repayment | Done |
-| LP deposit/withdraw | Done |
+| Policy vault (payee rules, caps, periods) | Target for MVP |
+| One-time approvals | Target for MVP |
+| Path-payment funding | Target for MVP |
+| Relayer (gasless recipient) | Target for MVP |
 | SEP-24 cash-out | Simulated on testnet |
-| AI client risk score | Roadmap |
-| Dispute arbitration | Roadmap |
+| Multi-recipient households | Roadmap |
+| Sender-side AI spend insights | Roadmap |
 
 ## License
 
