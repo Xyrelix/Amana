@@ -1,5 +1,5 @@
 {
-  "name": "amana-frontend",
+  "name": "amana-web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -11,6 +11,7 @@
   "dependencies": {
     "@stellar/freighter-api": "^6.0.1",
     "next": "^16.4.6",
+    "postgres": "^4.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

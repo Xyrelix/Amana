@@ -23,13 +23,17 @@ HORIZON_URL=https://horizon-testnet.stellar.org
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 TOKEN_ID=                 # settlement token (SAC of mock USDC)
 VAULT_WASM_HASH=
-RELAYER_SECRET=           # backend only, never in the frontend
+RELAYER_SECRET=           # server only, never NEXT_PUBLIC_
 ANCHOR_HOME_DOMAIN=testanchor.stellar.org
-DATABASE_URL=./data/amana.db
+DATABASE_URL=             # Postgres connection string (Neon, Supabase, or local)
+ANCHOR_MODE=mock          # mock (default) or real
 ```
 
-Frontend (public): `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_TOKEN_ID`,
-`NEXT_PUBLIC_NETWORK_PASSPHRASE`, `NEXT_PUBLIC_API_URL`.
+Public (exposed to the browser): `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_TOKEN_ID`,
+`NEXT_PUBLIC_NETWORK_PASSPHRASE`. The UI and the API are one Next.js project, so
+the browser calls the API at the same origin (`/api/...`) and needs no API URL.
+On Vercel, set these in the project settings; locally, `web/next.config.js` loads
+the repo-root `.env`.
 
 ## 3. Assets for the demo
 
@@ -49,7 +53,7 @@ stellar contract invoke --id $VAULT --source sender --network testnet -- \
        --recipient_key $RECIPIENT_PUBKEY_HEX --token $TOKEN_ID
 ```
 
-Do this from the sender console through the backend or the generated bindings.
+Do this from the sender console through the API routes or the generated bindings.
 Verify exact CLI flags with `stellar contract deploy --help`.
 
 ## 5. Contract bindings
@@ -57,7 +61,7 @@ Verify exact CLI flags with `stellar contract deploy --help`.
 ```bash
 stellar contract bindings typescript \
   --contract-id $VAULT --network testnet \
-  --output-dir frontend/src/contract
+  --output-dir web/lib/contract
 ```
 
 Regenerate after each contract change. Custom-account auth is the unusual part:
@@ -71,8 +75,8 @@ Flow:
 2. App simulates it via RPC to get the authorization entry and any policy error.
 3. App signs the entry's preimage hash with the recipient's ed25519 key, attaching
    the 64-byte signature as the vault's `Signature` value.
-4. App sends the signed entry to `POST /relay/transfer`.
-5. Backend assembles the transaction from the channel account, sets the
+4. App sends the signed entry to `POST /api/relay/transfer`.
+5. The server assembles the transaction from the channel account, sets the
    footprint and resources from simulation, signs the envelope, submits, and polls
    for the result.
 
@@ -127,27 +131,31 @@ from there.
 
 ## 9. Event indexer
 
+Vercel functions are short-lived, so there is no `setInterval` loop. Run one
+catch-up pass per invocation: when the history screen loads, or from a scheduled
+job (Vercel Cron; the Hobby plan allows only daily runs). The cursor is stored in
+Postgres between passes.
+
 ```ts
 import { rpc } from "@stellar/stellar-sdk";
 
-const server = new rpc.Server(process.env.RPC_URL!);
-let cursor = loadCursor() ?? (await server.getLatestLedger()).sequence;
-
-setInterval(async () => {
+// Called from an API route. One pass: read new events since the saved cursor, then stop.
+export async function indexOnce() {
+  const server = new rpc.Server(process.env.RPC_URL!);
+  const cursor = (await loadCursor()) ?? (await server.getLatestLedger()).sequence;
   const res = await server.getEvents({
     startLedger: cursor,
     filters: [{ type: "contract", contractIds: [process.env.TOKEN_ID!] }],
     limit: 200,
   });
-  for (const ev of res.events) handleTransferEvent(ev); // keep only vault-related
-  cursor = res.latestLedger + 1;
-  saveCursor(cursor);
-}, 3000);
+  for (const ev of res.events) await handleTransferEvent(ev); // keep only vault-related
+  await saveCursor(res.latestLedger + 1);
+}
 ```
 
 - Filter token `transfer` events by the vault address in `from`.
-- RPC keeps events for a limited window, so keep the indexer running during judging.
-- Make handlers idempotent.
+- RPC keeps events for a limited window, so index regularly during judging.
+- Make handlers idempotent, since two passes can overlap.
 
 ## 10. SEP-24 cash-out
 
@@ -167,7 +175,7 @@ anchor is up.
 ## 11. Data flow
 
 ```
-Recipient signs auth entry -> backend relayer -> Soroban RPC
+Recipient signs auth entry -> relayer (API route) -> Soroban RPC
                                                     |
                           vault.__check_auth enforces policy
                                                     |

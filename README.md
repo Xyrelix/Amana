@@ -38,7 +38,7 @@ senders still face the same issues:
 | Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app |
 | Path payments | Sender pays in one asset; funds land as the settlement asset in one atomic step |
 | Sponsored reserves | Recipient account and trustline need no XLM from the recipient |
-| Fee-bump / relayer | Recipient signs only; the backend pays fees |
+| Fee-bump / relayer | Recipient signs only; the relayer pays fees |
 | Anchors (SEP-24) | Cash-out to local currency |
 
 ## Architecture
@@ -48,7 +48,8 @@ senders still face the same issues:
    Freighter                      passkey or key held in-app
         \                          /
          \                        /
-          Node.js backend (relayer, indexer, requests, anchor)
+          Next.js API routes (relayer, indexer, requests, anchor)
+          Postgres, deployed on Vercel
                        |
               Soroban RPC / Horizon
                        |
@@ -58,19 +59,19 @@ senders still face the same issues:
 ## Repo layout
 
 - `contracts/amana_vault/` Soroban policy vault (Rust)
-- `backend/` relayer, event indexer, approval requests, anchor adapter
-- `frontend/` Next.js: sender console and recipient app
+- `web/` Next.js project: sender console, recipient app, and the API routes
+  (relayer, event indexer, approval requests, anchor adapter)
 - `scripts/` one-command testnet deploy and demo seed
 
 ## Quick start (testnet)
 
-Prerequisites: Rust, Stellar CLI, Node.js 20+.
+Prerequisites: Rust, Stellar CLI, Node.js 20.12+, a Postgres database
+(any provider; put its connection string in `DATABASE_URL`).
 
 ```bash
-cp .env.example .env
+cp .env.example .env        # then set DATABASE_URL
 ./scripts/deploy-testnet.sh
-cd backend && npm install && npm run dev
-cd frontend && npm install && npm run dev
+cd web && npm install && npm run dev
 ```
 
 ## Demo script (3 minutes)

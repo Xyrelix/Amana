@@ -27,13 +27,16 @@ amana/
     Cargo.toml
     src/lib.rs
     src/test.rs
-  backend/
-    src/index.ts        # Express API
-    src/relayer.ts      # builds, fee-sponsors, submits txs
-    src/indexer.ts      # polls getEvents
-    src/anchor.ts       # RealAnchor + MockAnchor
-    src/db.ts
-  frontend/             # Next.js (App Router)
+  web/                  # Next.js (App Router): UI and API in one project, deployed to Vercel
+    app/                # pages
+    app/api/            # route handlers: vaults, requests, cashout, health
+    lib/                # client helpers (api.ts, freighter.ts)
+    lib/server/
+      relayer.ts        # builds, fee-sponsors, submits txs
+      indexer.ts        # reads getEvents
+      anchor.ts         # RealAnchor + MockAnchor
+      db.ts             # Postgres
+      http.ts           # validation and error handling for routes
   scripts/deploy-testnet.sh
   .env.example
 ```
@@ -265,9 +268,14 @@ The frontend runs both as one guided action: "Convert and send." If your
 protocol version supports classic payments to contract addresses, you can
 collapse this to one step; check the docs.
 
-## 7. Backend
+## 7. Server (API routes)
 
-Stack: Node.js, Express, `@stellar/stellar-sdk`, SQLite.
+The server side lives in the same Next.js project as the UI: route handlers in
+`web/app/api/` and shared code in `web/lib/server/`. On Vercel they run as
+serverless functions, so there is no long-running process and no local file storage.
+
+Stack: Next.js route handlers, `@stellar/stellar-sdk`, Postgres (any provider,
+set through `DATABASE_URL`).
 
 ### Relayer
 
@@ -281,31 +289,34 @@ Stack: Node.js, Express, `@stellar/stellar-sdk`, SQLite.
 
 ```sql
 CREATE TABLE requests (
-  id INTEGER PRIMARY KEY, vault TEXT, payee TEXT, amount TEXT,
+  id SERIAL PRIMARY KEY, vault TEXT, payee TEXT, amount TEXT,
   note TEXT, status TEXT,   -- pending | approved | declined | used
-  created_at INTEGER
+  created_at BIGINT
 );
 ```
 
-- `POST /requests` recipient submits a blocked payment with a note.
-- `GET /requests?vault=C...` sender sees pending requests.
-- On approval, the sender's wallet calls `approve_once`; the backend marks it
+- `POST /api/requests` recipient submits a blocked payment with a note.
+- `GET /api/requests?vault=C...` sender sees pending requests.
+- On approval, the sender's wallet calls `approve_once`; the server marks it
   `approved`, and the recipient app retries the payment.
 
 ### Indexer
 
-Poll `getEvents` for the vault and token transfers; store payments for history
-and the sender's spend dashboard.
+Serverless functions can't run a polling loop. Read `getEvents` for the vault and
+token transfers on demand when the history or dashboard screen loads, or on a
+scheduled job (Vercel Cron), and store payments for history and the sender's
+spend dashboard. Keep handlers idempotent.
 
 ### API summary
 
 | Route | Purpose |
 |---|---|
-| `POST /vaults` | register a vault and recipient |
-| `GET /vaults/:id` | rules, balance, spent per rule |
-| `POST /relay/transfer` | relay a signed recipient payment |
-| `POST /requests`, `GET /requests` | approval flow |
-| `POST /cashout` | start (simulated) SEP-24 withdrawal |
+| `POST /api/vaults` | register a vault and recipient |
+| `GET /api/vaults/:id` | rules, balance, spent per rule |
+| `POST /api/relay/transfer` | relay a signed recipient payment |
+| `POST /api/requests`, `GET /api/requests` | approval flow |
+| `GET /api/requests/:id`, `PATCH /api/requests/:id` | read a request; approve, decline or mark used |
+| `POST /api/cashout` | start (simulated) SEP-24 withdrawal |
 
 ## 8. Frontend
 
