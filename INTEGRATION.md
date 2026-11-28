@@ -21,25 +21,30 @@ STELLAR_NETWORK=testnet
 RPC_URL=https://soroban-testnet.stellar.org
 HORIZON_URL=https://horizon-testnet.stellar.org
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
-TOKEN_ID=                 # settlement token (SAC of mock USDC)
-VAULT_WASM_HASH=
-RELAYER_SECRET=           # server only, never NEXT_PUBLIC_
+TOKEN_ID=                 # settlement token (SAC of mock USDC); filled by the deploy script
+VAULT_WASM_HASH=          # filled by the deploy script
+RELAYER_SECRET=           # server only, never NEXT_PUBLIC_; filled by the deploy script
 ANCHOR_HOME_DOMAIN=testanchor.stellar.org
 DATABASE_URL=             # Postgres connection string (Neon, Supabase, or local)
 ANCHOR_MODE=mock          # mock (default) or real
 ```
 
 Public (exposed to the browser): `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_TOKEN_ID`,
-`NEXT_PUBLIC_NETWORK_PASSPHRASE`. The UI and the API are one Next.js project, so
-the browser calls the API at the same origin (`/api/...`) and needs no API URL.
-On Vercel, set these in the project settings; locally, `web/next.config.js` loads
-the repo-root `.env`.
+`NEXT_PUBLIC_NETWORK_PASSPHRASE` and `NEXT_PUBLIC_VAULT_WASM_HASH` (the browser deploys
+vaults from this wasm). The deploy script writes the token and wasm values. The UI and
+the API are one Next.js project, so the browser calls the API at the same origin
+(`/api/...`) and needs no API URL. On Vercel, set these in the project settings;
+locally, `web/next.config.js` loads the repo-root `.env`.
+
+The server verifies the sender's transactions against `RPC_URL`, `TOKEN_ID` and
+`VAULT_WASM_HASH`, so a deployment's values must match the vaults it serves.
 
 ## 3. Assets for the demo
 
 - **Settlement asset:** your own `MUSDC`, issued by an admin account and wrapped
   with `stellar contract asset deploy`. Swapping to real USDC later is a config change.
-- **Source asset for path payments:** issue a second test asset (for example
+- **Source asset for path payments (not built; the console funds in MUSDC directly,
+  and the deploy script doesn't seed this):** issue a second test asset (for example
   `GBPT`) and create a small DEX offer or liquidity pool between `GBPT` and
   `MUSDC` so path payments have a route. Without liquidity, the path payment
   will fail, so seed this in the deploy script.
@@ -53,70 +58,67 @@ stellar contract invoke --id $VAULT --source sender --network testnet -- \
        --recipient_key $RECIPIENT_PUBKEY_HEX --token $TOKEN_ID
 ```
 
-Do this from the sender console through the API routes or the generated bindings.
-Verify exact CLI flags with `stellar contract deploy --help`.
+The sender console does this in the browser (`deployVault` and `initVault` in
+`web/lib/vault-tx.ts`): two wallet signatures, then the server verifies the `init`
+transaction and registers the vault. The CLI above is for debugging. The deploy uses a
+random salt, so each call creates a new vault.
 
 ## 5. Contract bindings
 
-```bash
-stellar contract bindings typescript \
-  --contract-id $VAULT --network testnet \
-  --output-dir web/lib/contract
-```
-
-Regenerate after each contract change. Custom-account auth is the unusual part:
-the recipient signs an authorization entry and not the whole transaction.
+**Not used.** The sender's calls are built directly in `web/lib/vault-tx.ts` and the
+server's read-only calls in `web/lib/server/chain-read.ts`, which keeps the contract's
+small surface easy to follow. Generated bindings
+(`stellar contract bindings typescript`) remain an option if the surface grows.
+Custom-account auth is the unusual part: the recipient signs an authorization
+payload and not the whole transaction.
 
 ## 6. Recipient signing and relaying
 
-Flow:
+**Built and tested** (`web/lib/server/relayer.ts`, `web/lib/recipient-key.ts`). Flow:
 
-1. App builds the invocation `token.transfer(vault, payee, amount)`.
-2. App simulates it via RPC to get the authorization entry and any policy error.
-3. App signs the entry's preimage hash with the recipient's ed25519 key, attaching
-   the 64-byte signature as the vault's `Signature` value.
-4. App sends the signed entry to `POST /api/relay/transfer`.
-5. The server assembles the transaction from the channel account, sets the
-   footprint and resources from simulation, signs the envelope, submits, and polls
-   for the result.
+1. App calls `POST /api/relay/prepare` with `{vault, payee, amount}`. The server picks a
+   random 63-bit nonce and an expiry ledger (about 10 minutes ahead), builds the
+   authorization for `token.transfer(vault, payee, amount)` and returns the nonce, the
+   expiry and the 32-byte payload hash.
+2. App signs that payload with the recipient's ed25519 key (64-byte signature).
+3. App calls `POST /api/relay/transfer` with the same fields plus the signature.
+4. The server **rebuilds the transaction itself** from those fields (it never accepts
+   client-built XDR), attaches the signature as the vault's `Signature` (`scvBytes`),
+   simulates it, signs as the relayer and submits.
 
-```ts
-// Sketch: signing the auth entry (check against your stellar-sdk version)
-import { authorizeEntry, Keypair } from "@stellar/stellar-sdk";
-
-const signed = await authorizeEntry(
-  entry,
-  async (preimage) => {
-    const sig = recipientKeypair.sign(hash(preimage.toXDR()));
-    return sig; // 64 bytes; must match what __check_auth verifies
-  },
-  validUntilLedger,
-  networkPassphrase,
-);
-```
-
-The exact helper signatures and how a custom-account `Signature` value is
-encoded differ by SDK version. Read the current custom-account docs and
-the examples in the Stellar repos before you code this step. It is the riskiest
-part of the build, so do it on day 2 and test it in isolation.
+Notes from building it:
+- The SDK's `authorizeEntry` helper builds classic-account signatures, so for a custom
+  account the relayer builds the `SorobanAuthorizationEntry` by hand and computes the
+  payload as the hash of the Soroban-authorization preimage (network id, nonce,
+  expiry ledger, invocation).
+- Simulation runs `__check_auth`, so a refusal surfaces before any fee is spent. The
+  simulation error text is only `Error(Auth, InvalidAction)`; the vault's own error
+  code is in the diagnostic events, and the relayer maps it to a stable `code` and
+  message (see IMPLEMENTATION.md section 4).
+- Transactions are built with no time bounds. A machine whose clock disagrees with the
+  network fails wall-clock bounds with `tx_too_late`; the auth entry's expiry ledger
+  already limits how long a payment stays valid.
 
 ## 7. Sender wallet (Freighter)
 
-```ts
-import { isConnected, requestAccess, getNetwork, signTransaction } from "@stellar/freighter-api";
+`web/lib/freighter.ts` wraps `@stellar/freighter-api`: `connect()` (checks Freighter is
+installed and on Testnet), `currentAddress()` (the address if the site is already
+allowed, with no popup) and `signXdr()`.
 
-export async function connect() {
-  if (!(await isConnected()).isConnected) throw new Error("Install Freighter");
-  const { address } = await requestAccess();
-  if ((await getNetwork()).network !== "TESTNET") throw new Error("Switch to Testnet");
-  return address;
-}
-```
+Every sender action is a transaction from the sender's own account, built in
+`web/lib/vault-tx.ts` with an injectable signer (Freighter in the browser, a plain
+keypair in the scripts): deploy, `init`, `set_rule`, `remove_rule`, `approve_once`, and
+funding with a direct token transfer. Funding with a path payment first is not built.
+`reclaim` exists on the contract but has no console button yet.
 
-Sender actions that use Freighter: `init`, `set_rule`, `approve_once`, `reclaim`,
-and the funding steps (path payment, then token transfer to the vault).
+The Freighter popup itself is untested. The browser tests answer Freighter's message
+protocol with an emulated wallet that signs with the sender's key, which covers
+everything the app sends and receives but not the extension's own UI.
 
 ## 8. Sponsored reserves (recipient onboarding)
+
+**Not built.** Today a payee that is a classic account needs a trustline to `MUSDC`
+before the vault can pay it (the tests set this up with `stellar tx new change-trust`).
 
 If the recipient also needs a classic G account (for the cash-out destination):
 
@@ -130,6 +132,8 @@ Add this recipient G account as a payee with category `allowance`. Cash-out star
 from there.
 
 ## 9. Event indexer
+
+**Not built** (`web/lib/server/indexer.ts` is an empty placeholder). The design:
 
 Vercel functions are short-lived, so there is no `setInterval` loop. Run one
 catch-up pass per invocation: when the history screen loads, or from a scheduled
@@ -159,6 +163,9 @@ export async function indexOnce() {
 
 ## 10. SEP-24 cash-out
 
+**Status:** `MockAnchor` is built and used by the demo (fixed rate, instant, always
+labeled "Simulated" in the UI). `RealAnchor` is a stub that throws.
+
 Real flow:
 
 1. Fetch the anchor's `stellar.toml`; read `WEB_AUTH_ENDPOINT` and `TRANSFER_SERVER_SEP0024`.
@@ -181,7 +188,8 @@ Recipient signs auth entry -> relayer (API route) -> Soroban RPC
                                                     |
                       token.transfer succeeds or the tx fails with a policy error
                                                     |
-        indexer reads events -> DB -> sender dashboard and recipient history
+        chain reads (rule_of, spent_of, balance) -> sender console and vault state
+        (planned: indexer reads events -> DB -> payment history)
 ```
 
 ## 12. Troubleshooting
@@ -189,6 +197,12 @@ Recipient signs auth entry -> relayer (API route) -> Soroban RPC
 | Symptom | Likely cause |
 |---|---|
 | Simulation fails inside `__check_auth` | Policy rejection, or signature encoding mismatch |
+| `Error(Auth, InvalidAction)` with no detail | The vault refused the payment; its reason (`NotAllowed`, `OverCap`) is in the diagnostic events, which the relayer already reads |
+| `Error(Contract, #10)` on funding | The sender's wallet doesn't hold enough MUSDC; mint more with the `issuer` identity |
+| `tx_too_late` | The local clock disagrees with the network; transactions here use no time bounds |
+| Vault page shows no rules | Rules are looked up by indexed payee; add the payee (the console does this when it sets a rule) |
+| Approve says the vault belongs to another wallet | Switch Freighter to the vault's sender account |
+| Dev pages reload in a loop or hang on "Loading…" | Dev-server live reload gone stale (an old tab, or files changing inside `web/`); restart `npm run dev`, or test against `npm run build && npm start` |
 | `op_no_trust` | Recipient or payee account lacks a trustline to `MUSDC` |
 | Path payment fails | No liquidity or offers between the source asset and `MUSDC` |
 | Auth entry expired | `validUntilLedger` too low; set it a few minutes ahead |
@@ -199,7 +213,12 @@ Recipient signs auth entry -> relayer (API route) -> Soroban RPC
 
 ## 13. Production notes (post-hackathon)
 
-- Replace the in-app key with passkey signing (secp256r1) for the recipient.
+- Replace the in-app key with passkey signing (secp256r1) for the recipient. It lives
+  in `localStorage` today, so any script on the page can read it.
+- Require a signed message to decline a request (declining is unauthenticated today),
+  and add a rate limit and fee cap on the relayer.
+- `approve_once` keeps one slot per payee; make it per request if overlapping
+  approvals matter.
 - Add a timelock on `reclaim` and a global outflow cap.
 - Use multisig for the relayer and admin keys.
 - Audit the vault contract before holding real funds.

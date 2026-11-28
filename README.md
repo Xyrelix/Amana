@@ -8,6 +8,9 @@ enforced on-chain. School fees can only go to the school. Rent goes to the
 landlord. The weekly allowance is capped. Anything outside the rules needs the
 sender's one-tap approval.
 
+Status: working end to end on **Stellar testnet**. See [Status](#status) for what
+is built, what is simulated and what is planned.
+
 ## The problem
 
 Nigeria receives tens of billions of dollars in remittances every year, and
@@ -18,82 +21,125 @@ senders still face the same issues:
 
 ## How it works
 
-1. **Sender** creates a link for a recipient and sets rules, for example:
+1. **Sender** creates a vault for a recipient (using the recipient's public key)
+   and sets rules, for example:
    - School: pay to the school's address only, up to X per term
    - Rent: pay to the landlord's address only, up to Y per month
    - Allowance: up to Z per week to the recipient's own cash-out account
-2. **Sender funds the vault** in any supported asset. A Stellar path payment
-   converts it to the settlement stablecoin.
+2. **Sender adds money** to the vault in the settlement token (MUSDC on testnet).
+   Converting from other assets with a Stellar path payment is planned, not built.
 3. **Recipient** spends from the vault in the app. The contract itself checks
-   every transfer against the rules.
-4. **Out-of-policy request?** The recipient taps "Ask sender." The sender approves
-   once, and the vault allows that single payment.
+   every transfer against the rules, and the recipient never needs XLM.
+4. **Out-of-policy request?** The vault refuses with a plain-language reason. The
+   recipient taps "Ask sender." The sender approves once (a real on-chain
+   `approve_once`), and the recipient taps "Pay now."
 5. **Cash-out:** the allowance goes to the recipient's own Stellar account, then
-   through an anchor (SEP-24) to local currency.
+   through an anchor (SEP-24) to local currency. This step is simulated.
 
 ## Why it needs Stellar
 
-| Stellar feature | Used for |
-|---|---|
-| Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app |
-| Path payments | Sender pays in one asset; funds land as the settlement asset in one atomic step |
-| Sponsored reserves | Recipient account and trustline need no XLM from the recipient |
-| Fee-bump / relayer | Recipient signs only; the relayer pays fees |
-| Anchors (SEP-24) | Cash-out to local currency |
+| Stellar feature | Used for | Status |
+|---|---|---|
+| Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app | Built |
+| Relayer / fee sponsorship | Recipient signs only; the relayer pays fees | Built |
+| Path payments | Sender pays in one asset; funds land as the settlement asset | Planned |
+| Sponsored reserves | Recipient account and trustline need no XLM from the recipient | Planned |
+| Anchors (SEP-24) | Cash-out to local currency | Simulated |
 
 ## Architecture
 
 ```
- Sender app (Next.js)          Recipient app (Next.js, mobile-first)
-   Freighter                      passkey or key held in-app
+ Sender console (Next.js)       Recipient app (Next.js, mobile-first)
+   Freighter signs                key held in the browser (passkey later)
         \                          /
          \                        /
-          Next.js API routes (relayer, indexer, requests, anchor)
-          Postgres, deployed on Vercel
+          Next.js API routes (relayer, requests, chain reads, anchor)
+          Postgres, deployable on Vercel
                        |
               Soroban RPC / Horizon
                        |
               AmanaVault contract (custom account)
 ```
 
+The sender signs their own transactions in Freighter (deploy, rules, funding,
+approvals). The recipient signs only a payload; the relayer builds, submits and
+pays for the transaction.
+
 ## Repo layout
 
-- `contracts/amana_vault/` Soroban policy vault (Rust)
+- `contracts/amana_vault/` Soroban policy vault (Rust), with unit tests
 - `web/` Next.js project: sender console, recipient app, and the API routes
-  (relayer, event indexer, approval requests, anchor adapter)
-- `scripts/` one-command testnet deploy and demo seed
+  (relayer, approval verification, chain reads, anchor adapter)
+- `scripts/` testnet deploy, and integration tests that run against the real chain
 
 ## Quick start (testnet)
 
-Prerequisites: Rust, Stellar CLI, Node.js 20.12+, a Postgres database
-(any provider; put its connection string in `DATABASE_URL`).
+Prerequisites: Rust, the Stellar CLI, Node.js 20.12+, a Postgres database (any
+provider, or a local one), and the Freighter wallet set to **Testnet**.
 
 ```bash
-cp .env.example .env        # then set DATABASE_URL
-./scripts/deploy-testnet.sh
-cd web && npm install && npm run dev
+cp .env.example .env              # then set DATABASE_URL
+./scripts/deploy-testnet.sh       # builds the wasm, funds test accounts, deploys MUSDC,
+                                  # uploads the vault, and writes the rest of .env
+cd web && npm install
+npm run build && npm start        # or: npm run dev
+```
+
+Open http://localhost:3000. The sender needs testnet XLM and some MUSDC: mint MUSDC
+to the sender's address with the `issuer` identity the deploy script creates:
+
+```bash
+stellar contract invoke --id $TOKEN_ID --source issuer --network testnet -- \
+  mint --to <sender G address> --amount 100000000   # 10 MUSDC (7 decimals)
 ```
 
 ## Demo script (3 minutes)
 
-1. Sender sets up a vault: School (cap), Rent (cap), Weekly allowance.
-2. Sender funds it by converting GBP stablecoin to the settlement asset.
-3. Recipient pays the school: succeeds.
-4. Recipient tries to pay an unknown address: the contract rejects it.
-5. Recipient taps "Ask sender"; the sender approves once; the payment succeeds.
-6. Recipient cashes out the allowance (simulated anchor on testnet).
+Preparation: two browser profiles (sender with Freighter, recipient without), a
+funded sender wallet, and the recipient's public key copied from their page.
+
+1. Sender connects Freighter and creates a vault with the recipient's public key.
+2. Sender adds rules: School fees (cap, per term), Rent (cap, per month).
+3. Sender adds money to the vault.
+4. Recipient opens the vault link and pays the school: it succeeds, with no XLM held.
+5. Recipient tries an unknown address: the vault refuses and says why.
+6. Recipient taps "Ask your sender"; the sender approves once in Freighter;
+   the recipient taps "Pay now" and the payment succeeds.
+7. Recipient cashes out the allowance (simulated anchor, labeled as such).
 
 ## Status
 
 | Feature | Status |
 |---|---|
-| Policy vault (payee rules, caps, periods) | Target for MVP |
-| One-time approvals | Target for MVP |
-| Path-payment funding | Target for MVP |
-| Relayer (gasless recipient) | Target for MVP |
+| Policy vault (payee rules, caps, periods) | Done. 12 unit tests; deployed and exercised on testnet |
+| One-time approvals | Done. The server verifies each approval against the ledger |
+| Relayer (gasless recipient) | Done. Refusals return the vault's reason (`NotAllowed`, `OverCap`, `BadSignature`) |
+| Sender console (create vault, rules, funding, approvals) | Done. Tested end to end with an emulated Freighter; the real extension popup is not yet tested |
+| Recipient app (key, pay, ask sender, pay approved) | Done. The key is kept in browser storage for now |
+| Path-payment funding | Not built. Funding sends MUSDC directly from the wallet |
+| Sponsored reserves | Not built |
+| Event indexer and payment history | Not built. Balances and spending are read from the chain on demand |
 | SEP-24 cash-out | Simulated on testnet |
 | Multi-recipient households | Roadmap |
 | Sender-side AI spend insights | Roadmap |
+
+Known limitations: testnet only; the recipient's key in `localStorage` should become
+a passkey before real funds; declining a request is unauthenticated; the vault keeps
+one approval slot per payee, so a second approval for the same payee overwrites the
+first until it is used; the vault is unaudited.
+
+## Testing
+
+```bash
+cd contracts/amana_vault && cargo test        # contract unit tests
+```
+
+Integration tests run against testnet and a running dev or production server; each
+script documents its inputs at the top:
+
+- `scripts/relay-test.mjs` recipient payments and the vault's refusal reasons
+- `scripts/approve-test.mjs` the approval flow and its verification rules
+- `scripts/vault-test.mjs`, `scripts/vault-api-test.mjs` vault creation, registration and live state
 
 ## License
 

@@ -10,8 +10,8 @@ approve one-offs. Mock only the fiat cash-out.
 
 1. **The vault is a custom account contract.** Its `__check_auth` runs whenever
    the vault is the `from` in a token transfer, and it decides whether to allow it.
-2. **The recipient holds a signing key**, either an ed25519 key kept in the
-   app or a passkey later. They sign authorization entries and never need XLM.
+2. **The recipient holds a signing key**, an ed25519 key kept in the browser
+   (a passkey later). They sign authorization payloads and never need XLM.
 3. **The sender's powers are admin functions on the vault** (`set_rule`,
    `approve_once`, `reclaim`), authorized by the sender's normal Stellar account.
    The sender never signs through `__check_auth`, which keeps it simple.
@@ -27,17 +27,24 @@ amana/
     Cargo.toml
     src/lib.rs
     src/test.rs
-  web/                  # Next.js (App Router): UI and API in one project, deployed to Vercel
-    app/                # pages
-    app/api/            # route handlers: vaults, requests, cashout, health
-    lib/                # client helpers (api.ts, freighter.ts)
+  web/                  # Next.js (App Router): UI and API in one project, deployable to Vercel
+    app/                # pages: /, /sender, /sender/vault/[id], /sender/approve/[id], /recipient
+    app/api/            # route handlers: vaults, relay, requests, cashout, health
+    components/         # ui.tsx, logo, motion, sender-panels.tsx, recipient-panels.tsx
+    lib/                # client code
+      api.ts            # typed API client
+      freighter.ts      # wallet connect and signing
+      vault-tx.ts       # the sender's on-chain actions (deploy, init, rules, fund, approve)
+      recipient-key.ts  # recipient's key, and prepare -> sign -> submit
     lib/server/
-      relayer.ts        # builds, fee-sponsors, submits txs
-      indexer.ts        # reads getEvents
-      anchor.ts         # RealAnchor + MockAnchor
+      relayer.ts        # builds, fee-sponsors, submits txs; classifies refusals
+      verify-approval.ts, verify-vault.ts   # check sender transactions against the ledger
+      chain-read.ts     # read-only contract calls (balance, rules, spent)
+      anchor.ts         # RealAnchor (stub) + MockAnchor
       db.ts             # Postgres
       http.ts           # validation and error handling for routes
-  scripts/deploy-testnet.sh
+      indexer.ts        # empty placeholder: not built
+  scripts/              # deploy-testnet.sh and the integration tests
   .env.example
 ```
 
@@ -77,7 +84,16 @@ For each `Context::Contract` in `auth_contexts`:
 5. Compute `idx = now / rule.period`; `spent = Spent(to, idx)`.
 6. Reject if `spent + amount > rule.cap`; else store the new total and allow.
 
-### Contract skeleton (not compiled; adjust to your `soroban-sdk` version)
+### Contract skeleton (the original design sketch)
+
+The shipped contract is `contracts/amana_vault/src/lib.rs` (`soroban-sdk` 30). It
+follows this sketch with these differences:
+- `set_rule` rejects a zero cap or period (a zero period would divide by zero), and
+  `approve_once` rejects an amount of zero or less.
+- The spent total uses `checked_add`.
+- `extend_ttl` is called on the config, rules, approvals and spent records.
+- `remove_rule`, `rule_of` and `spent_of` are added.
+- `init` stays a plain function; there is no `__constructor`.
 
 ```rust
 #![no_std]
@@ -220,12 +236,16 @@ impl CustomAccountInterface for AmanaVault {
 }
 ```
 
-Things to verify against current docs before building:
-- Whether your SDK version prefers a `__constructor` over `init`.
-- Whether `__check_auth` may write storage in your protocol version. The Soroban
-  custom-account examples include spending-limit state, but confirm.
-- Authorization entries signed by a custom account use your own signature format
-  (here a plain 64-byte ed25519 signature over the payload).
+Questions the sketch left open, now answered by the tests and testnet:
+- `__check_auth` can write storage: the spent totals and consumed approvals persist.
+- A custom account's signature is a plain 64-byte ed25519 signature over the
+  authorization payload, passed as `scvBytes`. The SDK's `authorizeEntry` helper only
+  handles classic accounts, so the relayer builds the entry by hand
+  (see INTEGRATION.md section 6).
+- A refusal surfaces as `Error(Auth, InvalidAction)`; the vault's own error code
+  (`2` not allowed, `4` over cap) is in the simulation's diagnostic events, and the
+  relayer reads it from there. A bad signature traps in `ed25519_verify`, so it shows
+  up as a crypto error instead.
 
 ### Security checklist
 
@@ -234,8 +254,8 @@ Things to verify against current docs before building:
 - Per-payee caps are per period, so also keep a global weekly cap if you want a
   hard ceiling on total outflow.
 - A compromised recipient key can spend only within the rules. State this in the pitch.
-- Sender can `reclaim` any time. Decide whether you want a delay (a timelock)
-  in the roadmap.
+- Sender can `reclaim` any time (a contract function; the console has no button for it
+  yet). Decide whether you want a delay (a timelock) in the roadmap.
 - Extend TTL on rules and `Cfg` so they don't expire (`extend_ttl`).
 
 ## 5. Contract tests (`src/test.rs`)
@@ -250,12 +270,20 @@ Things to verify against current docs before building:
 8. `from` is not the vault: rejected.
 9. Only the sender can `set_rule`, `approve_once`, `reclaim`.
 
-Run: `cargo test`
+Three more cover a wrong token, a zero or negative amount, and calling `init` twice.
+All 12 pass. Run: `cargo test`
+
+Integration tests that run against testnet live in `scripts/` (relay, approval, vault
+creation and live state); each documents its inputs at the top.
 
 Testing custom accounts is fiddly. Start with the unit-level logic and the
 auth-mocking helpers in `soroban_sdk::testutils`, then test end to end on testnet.
 
 ## 6. Funding with path payments
+
+**Status: not built.** The sender console funds a vault with a direct
+`token.transfer(sender, vault, amount)` in MUSDC (`fundVault` in `web/lib/vault-tx.ts`).
+Converting from another asset is the plan below.
 
 Classic path payments and Soroban invocations can't share one transaction, so
 funding is two steps:
@@ -279,11 +307,21 @@ set through `DATABASE_URL`).
 
 ### Relayer
 
-- Recipient's app builds a `token.transfer(vault, payee, amount)` invocation,
-  simulates it, and signs the authorization entry with its key.
-- The relayer wraps it in a transaction from a funded **channel account**,
-  submits, and returns the result. The recipient never holds XLM.
-- Rate-limit by recipient and cap total sponsored fees.
+Two stateless steps (`web/lib/server/relayer.ts`):
+
+1. `POST /api/relay/prepare` takes `{vault, payee, amount}` and returns a nonce, an
+   expiry ledger and the 32-byte payload the recipient must sign.
+2. The recipient signs the payload in the browser. `POST /api/relay/transfer` takes
+   the same fields plus the 64-byte signature, **rebuilds the whole transaction
+   itself**, simulates it (which runs the vault's `__check_auth`), signs as the relayer
+   and submits. It never accepts transaction XDR from the client, so a caller can't add
+   operations to a transaction the relayer pays for. The recipient never holds XLM.
+
+A vault refusal comes back as HTTP 422 with `code` and a plain-language message
+(`NotAllowed`, `OverCap`, `BadSignature`). Passing a `requestId` ties the payment to a
+sender-approved request and marks it `used` after it settles.
+
+Not built: a per-recipient rate limit and a cap on total sponsored fees.
 
 ### Approval requests
 
@@ -291,65 +329,97 @@ set through `DATABASE_URL`).
 CREATE TABLE requests (
   id SERIAL PRIMARY KEY, vault TEXT, payee TEXT, amount TEXT,
   note TEXT, status TEXT,   -- pending | approved | declined | used
-  created_at BIGINT
+  created_at BIGINT, approval_tx TEXT UNIQUE
 );
 ```
 
 - `POST /api/requests` recipient submits a blocked payment with a note.
 - `GET /api/requests?vault=C...` sender sees pending requests.
-- On approval, the sender's wallet calls `approve_once`; the server marks it
-  `approved`, and the recipient app retries the payment.
+- To approve, the sender's wallet calls `approve_once` on the vault, then
+  `PATCH /api/requests/:id` sends the transaction hash. The server **verifies it
+  against the ledger** before marking the request `approved`: the transaction
+  succeeded, came from the vault's sender, and is a single `approve_once` call on that
+  vault with exactly that payee and amount. `approval_tx` is unique, so one approval
+  can't back two requests. Declining needs no proof (unauthenticated for now).
+- Only the relay route sets `used`, after a payment settles. Clients can't.
+
+### Vault registration and live state
+
+- The sender console deploys and initializes a vault from the browser (two wallet
+  signatures), then `POST /api/vaults` registers it with the `init` transaction hash.
+  The server checks that the sender's own transaction called `init` with this recipient
+  key and the deployment's token, and that the deployed code is the Amana vault wasm.
+  Nobody can register a vault with a sender or key it doesn't really have.
+- `GET /api/vaults?sender=G...` lists a sender's vaults.
+- The chain is the source of truth for rules, spending and balances.
+  `GET /api/vaults/:id/state` reads them with simulated calls (`rule_of`, `spent_of`,
+  `balance`). The vault has no "list rules" function, so the database only remembers
+  which payees to look up (`POST /api/vaults/:id/payees`). An indexed payee shows up
+  only if the vault really has a rule for it.
 
 ### Indexer
 
-Serverless functions can't run a polling loop. Read `getEvents` for the vault and
-token transfers on demand when the history or dashboard screen loads, or on a
-scheduled job (Vercel Cron), and store payments for history and the sender's
-spend dashboard. Keep handlers idempotent.
+**Status: not built** (`web/lib/server/indexer.ts` is an empty placeholder). Serverless
+functions can't run a polling loop. Read `getEvents` for the vault and token transfers
+on demand when a history screen loads, or on a scheduled job (Vercel Cron), and store
+payments for history. Keep handlers idempotent. Until then the console shows only the
+current balance and spending, not a payment history.
 
 ### API summary
 
 | Route | Purpose |
 |---|---|
-| `POST /api/vaults` | register a vault and recipient |
-| `GET /api/vaults/:id` | rules, balance, spent per rule |
+| `POST /api/vaults` | register a vault (verified against its `init` transaction) |
+| `GET /api/vaults?sender=G...` | a sender's vaults |
+| `GET /api/vaults/:id` | the registered vault (sender, recipient key) |
+| `GET /api/vaults/:id/state` | live balance, rules and spent per rule, read from the chain |
+| `POST /api/vaults/:id/payees` | remember a payee to look up |
+| `POST /api/relay/prepare` | the payload the recipient signs |
 | `POST /api/relay/transfer` | relay a signed recipient payment |
 | `POST /api/requests`, `GET /api/requests` | approval flow |
-| `GET /api/requests/:id`, `PATCH /api/requests/:id` | read a request; approve, decline or mark used |
+| `GET /api/requests/:id`, `PATCH /api/requests/:id` | read a request; approve (with proof) or decline |
 | `POST /api/cashout` | start (simulated) SEP-24 withdrawal |
+| `GET /api/health` | liveness |
 
 ## 8. Frontend
 
-Stack: Next.js (App Router), TypeScript, Tailwind, `@stellar/freighter-api`,
-generated contract bindings.
+Stack: Next.js (App Router), TypeScript, Tailwind v4, `lucide-react` icons, `motion`
+for subtle reveals, `@stellar/freighter-api`. There are no generated contract bindings:
+the sender's calls are built directly in `web/lib/vault-tx.ts` and the server's reads in
+`web/lib/server/chain-read.ts`. Palette: cream, deep forest green and gold, from the logo.
 
 | Route | User | Content |
 |---|---|---|
 | `/` | all | pitch, role choice |
-| `/sender` | sender | create vault, rules, fund, approvals, history |
-| `/sender/approve/[id]` | sender | one-tap approval |
-| `/recipient` | recipient | balance, pay school or rent, ask sender, cash out |
+| `/sender` | sender | connect Freighter, list vaults, create a vault |
+| `/sender/vault/[id]` | sender | balance, rules (add, remove), add money, recipient link, pending approvals |
+| `/sender/approve/[id]` | sender | one-tap approval, signed in the wallet |
+| `/recipient?vault=C...` | recipient | signing key, pay from the vault, ask sender, pay approved requests, cash out |
 
 Design notes:
-- Recipient app is mobile-first and shows plain-language rule status, such as
-  "School fees: 300 of 500 available this term."
-- When a payment fails policy, show a friendly "Ask sender" action. Simulate
-  first so the user sees the reason before anything is submitted.
+- The recipient app shows the vault's plain-language reason when a payment is refused,
+  with an "Ask your sender to approve it" action for out-of-policy payments.
+- The recipient's key card flags a key that doesn't match the vault before any payment.
+- A failed key load never offers to create a new key, so a good key can't be overwritten.
+- Not built: a mobile-first polish pass, and per-rule status on the recipient page
+  ("School fees: 300 of 500 available"); the sender's vault page shows this today.
 
 ## 9. Build order (3 to 5 days)
 
-| Day | Goal |
-|---|---|
-| 1 | Contract + core tests; deploy script from scratch |
-| 2 | Recipient signing + relayer; one in-policy payment on testnet |
-| 3 | Sender console, rules, funding with path payment |
-| 4 | Approval flow, indexer, history UI |
-| 5 | Simulated cash-out, polish, demo video, slides |
+| Day | Goal | Status |
+|---|---|---|
+| 1 | Contract + core tests; deploy script from scratch | Done |
+| 2 | Recipient signing + relayer; one in-policy payment on testnet | Done |
+| 3 | Sender console, rules, funding with path payment | Done, except path-payment funding |
+| 4 | Approval flow, indexer, history UI | Approval flow done; indexer and history not built |
+| 5 | Simulated cash-out, polish, demo video, slides | Cash-out simulated; video and slides not done |
 
 ## 10. Definition of done
 
-- One command rebuilds the full demo on a fresh testnet.
+- One command rebuilds the full demo on a fresh testnet. *Partly: `deploy-testnet.sh`
+  rebuilds the contract, accounts, token and `.env`; the sender still needs MUSDC
+  minted by hand and a vault created in the console.*
 - The demo shows an allowed payment, a rejected payment with the on-chain
-  reason, and a sender-approved one-off.
-- Recipient completes everything without holding XLM.
-- The cash-out screen is clearly labeled as a simulation.
+  reason, and a sender-approved one-off. *Done.*
+- Recipient completes everything without holding XLM. *Done.*
+- The cash-out screen is clearly labeled as a simulation. *Done.*
