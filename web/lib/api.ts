@@ -20,13 +20,18 @@ export interface Withdrawal {
   fiatAmount: string;
 }
 
+// `code` is the vault's stable rejection reason when a payment is refused (NotAllowed, OverCap, BadSignature).
+export class ApiError extends Error {
+  constructor(message: string, public code?: string) { super(message); }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json" },
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, body.code);
   return body as T;
 }
 
@@ -45,6 +50,17 @@ export const setRequestStatus = (id: number, status: "approved" | "declined" | "
 
 export const cashOut = (b: { account: string; asset: string; amount: string }) =>
   call<Withdrawal>("/cashout", post(b));
+
+export interface Vault { id: string; sender: string; recipient_key: string; created_at: number }
+export const getVault = (id: string) => call<Vault>(`/vaults/${id}`);
+
+export interface TransferInput { vault: string; payee: string; amount: string }
+export interface Prepared { nonce: string; validUntilLedger: number; payloadHex: string }
+
+export const prepareTransfer = (t: TransferInput) => call<Prepared>("/relay/prepare", post(t));
+
+export const submitTransfer = (t: TransferInput & Omit<Prepared, "payloadHex"> & { signatureHex: string; requestId?: number }) =>
+  call<{ hash: string }>("/relay/transfer", post(t));
 
 // Amounts: 7 decimals on chain. "12.5" <-> "125000000".
 export function toStroops(input: string): string {

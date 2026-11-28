@@ -1,11 +1,14 @@
 "use client";
+import type { Keypair } from "@stellar/stellar-sdk";
 import { Banknote, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
 import {
-  cashOut, createRequest, fromStroops, listRequests, shortAddr, toStroops,
+  cashOut, createRequest, fromStroops, getVault, listRequests, shortAddr, toStroops,
   type PayRequest, type Withdrawal,
 } from "@/lib/api";
+import { loadKey } from "@/lib/recipient-key";
 
 const STATUS: Record<PayRequest["status"], { text: string; tone: "gold" | "green" | "danger" | "neutral" }> = {
   pending: { text: "Waiting for sender", tone: "gold" },
@@ -14,12 +17,24 @@ const STATUS: Record<PayRequest["status"], { text: string; tone: "gold" | "green
   used: { text: "Paid", tone: "neutral" },
 };
 
-// ponytail: vault comes from ?vault=C... in the link the sender shares; balances, rule
-// status and in-policy payments arrive with in-browser signing on top of /api/relay/*.
+// ponytail: vault comes from ?vault=C... in the link the sender shares; balances and
+// rule-by-rule status need on-chain reads (rule_of/spent_of) and come with the bindings.
 export default function Recipient() {
   const [vault, setVault] = useState("");
   const [requests, setRequests] = useState<PayRequest[]>([]);
+  // undefined while the key loads, null when there is none. A failed load is its own state so the
+  // page never offers to create a key (and overwrite a good one) just because loading broke.
+  const [kp, setKp] = useState<Keypair | null | undefined>(undefined);
+  const [keyError, setKeyError] = useState("");
+  const [vaultKeyHex, setVaultKeyHex] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  const readKey = useCallback(() => {
+    setKeyError("");
+    loadKey()
+      .then(setKp)
+      .catch((e: Error) => setKeyError(e.message || "Couldn't load your signing key."));
+  }, []);
 
   const refresh = useCallback(async (v: string) => {
     try {
@@ -32,8 +47,12 @@ export default function Recipient() {
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("vault") ?? "";
     setVault(v);
-    if (v) refresh(v);
-  }, [refresh]);
+    readKey();
+    if (v) {
+      refresh(v);
+      getVault(v).then((x) => setVaultKeyHex(x.recipient_key)).catch(() => setVaultKeyHex(null));
+    }
+  }, [refresh, readKey]);
 
   if (!vault)
     return (
@@ -46,16 +65,21 @@ export default function Recipient() {
     <section className="mx-auto max-w-2xl space-y-6 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Your vault</h1>
       <ErrorText>{error}</ErrorText>
+      <SigningKeyCard kp={kp} loadError={keyError} onRetry={readKey} vaultKeyHex={vaultKeyHex} onChange={setKp} />
+      <PayCard vault={vault} kp={kp ?? null} onDone={() => refresh(vault)} />
       <AskSender vault={vault} onSent={() => refresh(vault)} />
       <Card className="space-y-3">
         <h2 className="font-semibold">Your requests</h2>
         {requests.length === 0 && <p className="text-sm text-muted">No requests yet.</p>}
         {requests.map((r) => (
           <div key={r.id} className="flex items-center justify-between gap-3 border-t border-line pt-3 text-sm">
-            <span className="tabular-nums">
-              {fromStroops(r.amount)} MUSDC to {shortAddr(r.payee)}
-            </span>
-            <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].text}</Badge>
+            <div className="space-y-1.5">
+              <p className="tabular-nums">
+                {fromStroops(r.amount)} MUSDC to {shortAddr(r.payee)}
+              </p>
+              <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].text}</Badge>
+            </div>
+            {r.status === "approved" && <PayApproved kp={kp ?? null} request={r} onPaid={() => refresh(vault)} />}
           </div>
         ))}
       </Card>
