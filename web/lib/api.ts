@@ -45,8 +45,9 @@ export const listRequests = (vault: string, status?: RequestStatus) =>
 export const createRequest = (b: { vault: string; payee: string; amount: string; note?: string }) =>
   call<PayRequest>("/requests", post(b));
 
-export const setRequestStatus = (id: number, status: "approved" | "declined" | "used") =>
-  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+// Approving needs the hash of the sender's on-chain approve_once transaction; the server checks it.
+export const setRequestStatus = (id: number, status: "approved" | "declined", txHash?: string) =>
+  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status, txHash }) });
 
 export const cashOut = (b: { account: string; asset: string; amount: string }) =>
   call<Withdrawal>("/cashout", post(b));

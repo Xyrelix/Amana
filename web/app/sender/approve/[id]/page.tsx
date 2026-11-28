@@ -3,33 +3,53 @@ import { Check, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText } from "@/components/ui";
-import { connect } from "@/lib/freighter";
-import { fromStroops, getRequest, setRequestStatus, shortAddr, type PayRequest } from "@/lib/api";
+import { connect, signXdr } from "@/lib/freighter";
+import { fromStroops, getRequest, getVault, setRequestStatus, shortAddr, type PayRequest } from "@/lib/api";
 
 export default function Approve() {
   const id = Number(useParams<{ id: string }>().id);
   const [req, setReq] = useState<PayRequest | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState("");
 
   useEffect(() => {
     getRequest(id).then(setReq).catch((e: Error) => setError(e.message));
   }, [id]);
 
-  async function decide(status: "approved" | "declined") {
+  async function run(fn: () => Promise<PayRequest>) {
     setBusy(true);
     setError("");
     try {
-      await connect();
-      // ponytail: when the contract bindings land, call vault.approve_once(payee, amount)
-      // here and only mark "approved" after it confirms on-chain.
-      setReq(await setRequestStatus(id, status));
+      setReq(await fn());
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setPhase("");
     }
   }
+
+  // Approve on-chain first; the request is only marked approved once the server has verified the
+  // transaction against the ledger, so the app can never show an approval the vault doesn't have.
+  const approve = (r: PayRequest) =>
+    run(async () => {
+      setPhase("Connecting your wallet…");
+      const address = await connect();
+      const vault = await getVault(r.vault);
+      if (vault.sender !== address)
+        throw new Error("This vault belongs to a different wallet. Switch to the sender's account in Freighter.");
+      setPhase("Confirm in your wallet…");
+      const { approveOnChain } = await import("@/lib/approve");
+      const hash = await approveOnChain({
+        vault: r.vault, payee: r.payee, amount: r.amount, source: address,
+        sign: (xdr) => signXdr(xdr, address),
+      });
+      setPhase("Recording your approval…");
+      return setRequestStatus(id, "approved", hash);
+    });
+
+  const decline = () => run(() => setRequestStatus(id, "declined"));
 
   if (!req) return <p className="mx-auto max-w-md py-12 text-muted">{error || "Loading…"}</p>;
 
@@ -45,10 +65,10 @@ export default function Approve() {
       </Card>
       {req.status === "pending" ? (
         <div className="flex gap-3">
-          <Button size="lg" className="flex-1" disabled={busy} onClick={() => decide("approved")}>
-            <Check className="size-4" strokeWidth={2.25} /> Approve once
+          <Button size="lg" className="flex-1" disabled={busy} onClick={() => approve(req)}>
+            <Check className="size-4" strokeWidth={2.25} /> {phase || "Approve once"}
           </Button>
-          <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={() => decide("declined")}>
+          <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={decline}>
             <X className="size-4" strokeWidth={2.25} /> Decline
           </Button>
         </div>

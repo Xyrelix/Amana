@@ -29,7 +29,10 @@ async function sql(): Promise<postgres.Sql> {
       amount TEXT NOT NULL, note TEXT,
       status TEXT NOT NULL DEFAULT 'pending', -- pending | approved | declined | used
       created_at BIGINT NOT NULL
-    )`).then(() => s`CREATE INDEX IF NOT EXISTS requests_vault ON requests (vault, status)`);
+    )`).then(() => s`CREATE INDEX IF NOT EXISTS requests_vault ON requests (vault, status)`)
+    // Hash of the sender's on-chain approve_once transaction. Unique, so one approval can't back two requests.
+    .then(() => s`ALTER TABLE requests ADD COLUMN IF NOT EXISTS approval_tx TEXT`)
+    .then(() => s`CREATE UNIQUE INDEX IF NOT EXISTS requests_approval_tx ON requests (approval_tx)`);
   await g.__schema;
   return s;
 }
@@ -38,7 +41,7 @@ export type RequestStatus = "pending" | "approved" | "declined" | "used";
 export interface Vault { id: string; sender: string; recipient_key: string; created_at: number }
 export interface PayRequest {
   id: number; vault: string; payee: string; amount: string;
-  note: string | null; status: RequestStatus; created_at: number;
+  note: string | null; status: RequestStatus; created_at: number; approval_tx: string | null;
 }
 
 // amount is a stroop-denominated integer kept as TEXT: i128 does not fit a JS number.
@@ -77,8 +80,10 @@ export async function listRequests(vault: string, status?: RequestStatus) {
 }
 
 // Moves a request out of `from` only; returns the updated row, or undefined if it was not in that state.
-export async function transitionRequest(id: number, from: RequestStatus, to: RequestStatus) {
+// `approvalTx` records the on-chain approval; a duplicate hash throws a Postgres 23505 error.
+export async function transitionRequest(id: number, from: RequestStatus, to: RequestStatus, approvalTx?: string) {
   const s = await sql();
   return (await s<PayRequest[]>`
-    UPDATE requests SET status = ${to} WHERE id = ${id} AND status = ${from} RETURNING *`)[0];
+    UPDATE requests SET status = ${to}, approval_tx = COALESCE(${approvalTx ?? null}, approval_tx)
+    WHERE id = ${id} AND status = ${from} RETURNING *`)[0];
 }
