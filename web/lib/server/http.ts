@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  // `code` is a stable machine-readable reason the UI can switch on (e.g. "OverCap").
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 
 export const ADDR = /^[GC][A-Z2-7]{55}$/;
@@ -31,7 +32,8 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
     try {
       return await fn(...args);
     } catch (err) {
-      if (err instanceof HttpError) return NextResponse.json({ error: err.message }, { status: err.status });
+      if (err instanceof HttpError)
+        return NextResponse.json({ error: err.message, ...(err.code && { code: err.code }) }, { status: err.status });
       console.error(err);
       return NextResponse.json({ error: "internal error" }, { status: 500 });
     }

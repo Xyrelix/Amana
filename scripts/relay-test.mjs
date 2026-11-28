@@ -17,11 +17,30 @@ for (const [k, v] of Object.entries({ VAULT, PAYEE, RECIPIENT_SECRET, STRANGER }
 }
 const recipient = Keypair.fromSecret(RECIPIENT_SECRET);
 
+// With API_URL set (e.g. http://127.0.0.1:3000) the same checks go through the HTTP routes.
+const API = process.env.API_URL;
+
+async function post(path, body) {
+  const res = await fetch(API + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
 async function pay(payee, amount, signer = recipient) {
   const t = { vault: VAULT, payee, amount };
-  const p = await prepareTransfer(t);
-  const signatureHex = Buffer.from(signer.sign(Buffer.from(p.payloadHex, "hex"))).toString("hex");
-  return submitTransfer({ ...t, nonce: p.nonce, validUntilLedger: p.validUntilLedger, signatureHex });
+  const sign = (p) => Buffer.from(signer.sign(Buffer.from(p.payloadHex, "hex"))).toString("hex");
+  if (!API) {
+    const p = await prepareTransfer(t);
+    return submitTransfer({ ...t, nonce: p.nonce, validUntilLedger: p.validUntilLedger, signatureHex: sign(p) });
+  }
+  const prep = await post("/api/relay/prepare", t);
+  if (prep.status !== 200) throw new Error(`prepare ${prep.status}: ${prep.body.error}`);
+  const p = prep.body;
+  const out = await post("/api/relay/transfer", { ...t, nonce: p.nonce, validUntilLedger: p.validUntilLedger, signatureHex: sign(p) });
+  if (out.status === 422) throw Object.assign(new PolicyError(out.body.error), { code: out.body.code, reason: out.body.error });
+  if (out.status !== 200) throw new Error(`transfer ${out.status}: ${out.body.error}`);
+  return out.body;
 }
 
 let failed = 0;
@@ -45,7 +64,8 @@ await expect("in-policy 50 MUSDC to school", null, () => pay(PAYEE, String(50n *
 await expect("unknown payee", "NotAllowed", () => pay(STRANGER, String(1n * MUSDC)));
 await expect("over cap (ask far more than any cap)", "OverCap", () => pay(PAYEE, String(100_000n * MUSDC)));
 await expect("wrong signing key", "BadSignature", () => pay(PAYEE, String(10n * MUSDC), Keypair.random()));
-await expect("zero amount", "NotAllowed", () => pay(PAYEE, "0"));
+// Over HTTP a zero amount is refused earlier, by the route's own validation, so only test it directly.
+if (!API) await expect("zero amount", "NotAllowed", () => pay(PAYEE, "0"));
 await expect("another in-policy 50 MUSDC", null, () => pay(PAYEE, String(50n * MUSDC)));
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
