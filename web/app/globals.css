@@ -1,5 +1,46 @@
 @import "tailwindcss";
 
+/* Palette sampled from the Amana logo: cream ground, deep forest green, gold keyhole. */
+@theme {
+  --font-display: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+
+  --color-cream: #fdf9ef;
+  --color-cream-deep: #f6efdc;
+  --color-line: #e7ddc5;
+
+  --color-forest: #0c5e4b;
+  --color-forest-hover: #0f7058;
+  --color-forest-ink: #0b2d23;
+  --color-forest-tint: #e6f0ea;
+
+  --color-gold: #e2a63d;
+  --color-gold-deep: #b77f12;
+  --color-gold-tint: #faebc8;
+
+  --color-muted: #4d6459;
+  --color-danger: #a3392b;
+  --color-danger-tint: #f8e3df;
+}
+
+html {
+  background: var(--color-cream);
+}
+
 body {
+  font-family: var(--font-sans);
+  color: var(--color-forest-ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+::selection {
+  background: var(--color-gold-tint);
 }

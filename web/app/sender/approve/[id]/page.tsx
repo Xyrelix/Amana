@@ -1,6 +1,8 @@
 "use client";
+import { Check, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Badge, Button, Card, ErrorText } from "@/components/ui";
 import { connect } from "@/lib/freighter";
 import { fromStroops, getRequest, setRequestStatus, shortAddr, type PayRequest } from "@/lib/api";
 
@@ -29,37 +31,33 @@ export default function Approve() {
     }
   }
 
-  if (!req) return <p className="py-10 text-stone-600">{error || "Loading…"}</p>;
+  if (!req) return <p className="mx-auto max-w-md py-12 text-muted">{error || "Loading…"}</p>;
 
   return (
-    <section className="space-y-5 py-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Approve this payment?</h1>
-      <div className="rounded-2xl border border-stone-200 bg-white p-5">
-        <p className="text-3xl font-semibold">{fromStroops(req.amount)} MUSDC</p>
-        <p className="mt-2 text-sm text-stone-600">To {shortAddr(req.payee)}</p>
-        {req.note && <p className="mt-3 rounded-xl bg-stone-100 p-3 text-sm">&ldquo;{req.note}&rdquo;</p>}
-      </div>
+    <section className="mx-auto max-w-md space-y-5 py-8">
+      <h1 className="text-3xl font-semibold tracking-tight">Approve this payment?</h1>
+      <Card className="space-y-3 p-6">
+        <p className="font-display text-4xl font-semibold tracking-tight tabular-nums">
+          {fromStroops(req.amount)} <span className="text-xl text-muted">MUSDC</span>
+        </p>
+        <p className="text-sm text-muted">To {shortAddr(req.payee)}</p>
+        {req.note && <p className="rounded-xl bg-cream-deep p-3 text-sm">&ldquo;{req.note}&rdquo;</p>}
+      </Card>
       {req.status === "pending" ? (
         <div className="flex gap-3">
-          <button
-            disabled={busy}
-            onClick={() => decide("approved")}
-            className="flex-1 rounded-xl bg-emerald-700 py-3 font-medium text-white disabled:opacity-50"
-          >
-            Approve once
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => decide("declined")}
-            className="flex-1 rounded-xl border border-stone-300 bg-white py-3 font-medium disabled:opacity-50"
-          >
-            Decline
-          </button>
+          <Button size="lg" className="flex-1" disabled={busy} onClick={() => decide("approved")}>
+            <Check className="size-4" strokeWidth={2.25} /> Approve once
+          </Button>
+          <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={() => decide("declined")}>
+            <X className="size-4" strokeWidth={2.25} /> Decline
+          </Button>
         </div>
       ) : (
-        <p className="rounded-xl bg-stone-100 p-3 text-sm">This request is {req.status}.</p>
+        <p className="flex items-center gap-2 text-sm">
+          This request is <Badge tone={req.status === "declined" ? "danger" : "green"}>{req.status}</Badge>
+        </p>
       )}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      <ErrorText>{error}</ErrorText>
     </section>
   );
 }

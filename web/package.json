@@ -11,10 +11,14 @@
   "dependencies": {
     "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "^17.4.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.83.0",
+    "motion": "^14.14.0",
     "next": "^16.4.6",
     "postgres": "^4.1.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
