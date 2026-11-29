@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { HistoryCard } from "@/components/history-card";
 import { ConnectCard, FundCard, ReclaimCard, RulesCard, ShareCard, useWallet } from "@/components/sender-panels";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import {
@@ -17,12 +18,14 @@ export default function VaultPage() {
   const [state, setState] = useState<VaultState | null>(null);
   const [pending, setPending] = useState<PayRequest[]>([]);
   const [error, setError] = useState("");
+  const [version, setVersion] = useState(0); // bumps after any change, so the history reloads
 
   const refresh = useCallback(async () => {
     try {
       const [s, p] = await Promise.all([getVaultState(id), listRequests(id, "pending")]);
       setState(s);
       setPending(p);
+      setVersion((v) => v + 1);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -83,6 +86,7 @@ export default function VaultPage() {
           <ReclaimCard address={address} vault={id} onDone={refresh} />
         </>
       )}
+      <HistoryCard vault={id} sender={vault?.sender ?? null} rules={state?.rules ?? []} version={version} />
       <ShareCard vault={id} />
     </section>
   );

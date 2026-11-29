@@ -125,7 +125,7 @@ public key, then add rules and money as in steps 1 to 3.
 | Recipient app (key, pay, ask sender, pay approved) | Done. The key is kept in browser storage for now |
 | Path-payment funding | Not built. Funding sends MUSDC directly from the wallet |
 | Sponsored reserves | Not built |
-| Event indexer and payment history | Not built. Balances and spending are read from the chain on demand |
+| Event indexer and payment history | Done. Read from the chain on demand and kept in Postgres past RPC's one-week window |
 | SEP-24 cash-out | Simulated on testnet |
 | Multi-recipient households | Roadmap |
 | Sender-side AI spend insights | Roadmap |

@@ -36,7 +36,17 @@ async function sql(): Promise<postgres.Sql> {
     .then(() => s`CREATE INDEX IF NOT EXISTS vaults_sender ON vaults (sender)`)
     // Which payees to look up on-chain for a vault. The rules themselves live on-chain.
     .then(() => s`CREATE TABLE IF NOT EXISTS vault_payees (
-      vault TEXT NOT NULL, payee TEXT NOT NULL, PRIMARY KEY (vault, payee))`);
+      vault TEXT NOT NULL, payee TEXT NOT NULL, PRIMARY KEY (vault, payee))`)
+    // Token movements in and out of each vault, copied from the chain by the indexer. RPC keeps
+    // events for about a week; this table keeps them for good. The event id makes inserts idempotent.
+    .then(() => s`CREATE TABLE IF NOT EXISTS vault_events (
+      id TEXT PRIMARY KEY, vault TEXT NOT NULL, ledger INTEGER NOT NULL, at BIGINT NOT NULL,
+      kind TEXT NOT NULL,          -- in | out
+      counterparty TEXT NOT NULL,  -- the other address, or 'mint'
+      amount TEXT NOT NULL, tx_hash TEXT NOT NULL)`)
+    .then(() => s`CREATE INDEX IF NOT EXISTS vault_events_vault ON vault_events (vault, ledger DESC)`)
+    // The ledger the next indexing pass for a vault starts from.
+    .then(() => s`CREATE TABLE IF NOT EXISTS vault_cursors (vault TEXT PRIMARY KEY, next_ledger INTEGER NOT NULL)`);
   await g.__schema;
   return s;
 }
@@ -76,6 +86,35 @@ export async function addPayee(vault: string, payee: string) {
 export async function listPayees(vault: string) {
   const s = await sql();
   return (await s<{ payee: string }[]>`SELECT payee FROM vault_payees WHERE vault = ${vault} ORDER BY payee`).map((r) => r.payee);
+}
+
+export interface VaultEvent {
+  id: string; vault: string; ledger: number; at: number;
+  kind: "in" | "out"; counterparty: string; amount: string; tx_hash: string;
+}
+
+export async function addEvents(events: VaultEvent[]) {
+  if (!events.length) return;
+  const s = await sql();
+  await s`INSERT INTO vault_events ${s(events as unknown as Record<string, unknown>[], "id", "vault", "ledger", "at", "kind", "counterparty", "amount", "tx_hash")}
+          ON CONFLICT (id) DO NOTHING`;
+}
+
+export async function listEvents(vault: string, limit = 50) {
+  const s = await sql();
+  return s<VaultEvent[]>`SELECT * FROM vault_events WHERE vault = ${vault} ORDER BY ledger DESC, id DESC LIMIT ${limit}`;
+}
+
+export async function getCursor(vault: string) {
+  const s = await sql();
+  return (await s<{ next_ledger: number }[]>`SELECT next_ledger FROM vault_cursors WHERE vault = ${vault}`)[0]?.next_ledger;
+}
+
+// Only ever moves forward, so two overlapping passes can't rewind it.
+export async function setCursor(vault: string, nextLedger: number) {
+  const s = await sql();
+  await s`INSERT INTO vault_cursors (vault, next_ledger) VALUES (${vault}, ${nextLedger})
+          ON CONFLICT (vault) DO UPDATE SET next_ledger = GREATEST(vault_cursors.next_ledger, EXCLUDED.next_ledger)`;
 }
 
 export async function addRequest(vault: string, payee: string, amount: string, note: string | null) {

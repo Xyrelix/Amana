@@ -43,7 +43,7 @@ amana/
       anchor.ts         # RealAnchor (stub) + MockAnchor
       db.ts             # Postgres
       http.ts           # validation and error handling for routes
-      indexer.ts        # empty placeholder: not built
+      indexer.ts        # on-demand catch-up of each vault's token events (payment history)
   scripts/              # deploy-testnet.sh and the integration tests
   .env.example
 ```
@@ -359,11 +359,15 @@ CREATE TABLE requests (
 
 ### Indexer
 
-**Status: not built** (`web/lib/server/indexer.ts` is an empty placeholder). Serverless
-functions can't run a polling loop. Read `getEvents` for the vault and token transfers
-on demand when a history screen loads, or on a scheduled job (Vercel Cron), and store
-payments for history. Keep handlers idempotent. Until then the console shows only the
-current balance and spending, not a payment history.
+**Built** (`web/lib/server/indexer.ts`). `GET /api/vaults/:id/history` runs one catch-up
+pass for that vault, then returns its movements newest first. A pass reads the settlement
+token's `transfer` events out of and into the vault, and `mint` events into it, from a saved
+per-vault cursor, and stores them in `vault_events` (idempotent by event id). That keeps
+history beyond RPC's roughly one-week event window. If the chain can't be reached, the
+route answers from what is stored and flags it as `stale`. Both the sender's vault page
+and the recipient page show the list, labeled from the vault's point of view ("Paid School
+fees", "Added by sender", "Taken back by sender"). A vault's first pass starts about a
+day before it was registered; anything older than RPC's window is not recoverable.
 
 ### API summary
 
@@ -411,7 +415,7 @@ Design notes:
 | 1 | Contract + core tests; deploy script from scratch | Done |
 | 2 | Recipient signing + relayer; one in-policy payment on testnet | Done |
 | 3 | Sender console, rules, funding with path payment | Done, except path-payment funding |
-| 4 | Approval flow, indexer, history UI | Approval flow done; indexer and history not built |
+| 4 | Approval flow, indexer, history UI | Done |
 | 5 | Simulated cash-out, polish, demo video, slides | Cash-out simulated; video and slides not done |
 
 ## 10. Definition of done

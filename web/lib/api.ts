@@ -65,6 +65,13 @@ export interface VaultState { balance: string; rules: RuleState[] }
 export const getVaultState = (id: string) => call<VaultState>(`/vaults/${id}/state`);
 export const addPayee = (id: string, payee: string) => call<{ ok: boolean }>(`/vaults/${id}/payees`, post({ payee }));
 
+export interface VaultEvent {
+  id: string; ledger: number; at: number; kind: "in" | "out";
+  counterparty: string; amount: string; tx_hash: string;
+}
+// `stale` is true when the chain couldn't be reached and the list may be missing the newest movements.
+export const getHistory = (id: string) => call<{ events: VaultEvent[]; stale: boolean }>(`/vaults/${id}/history`);
+
 export interface TransferInput { vault: string; payee: string; amount: string }
 export interface Prepared { nonce: string; validUntilLedger: number; payloadHex: string }
 

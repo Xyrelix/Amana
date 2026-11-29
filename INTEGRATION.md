@@ -133,7 +133,18 @@ from there.
 
 ## 9. Event indexer
 
-**Not built** (`web/lib/server/indexer.ts` is an empty placeholder). The design:
+**Built** (`web/lib/server/indexer.ts`, served by `GET /api/vaults/:id/history`). What
+testnet showed while building it:
+- A Stellar Asset Contract transfer has four topics, `["transfer", from, to, "CODE:ISSUER"]`,
+  with the amount as the value; a mint has `["mint", to, "CODE:ISSUER"]`. Topic filters
+  match the exact number of topics.
+- `getEvents` scans a slice of about 10,000 ledgers per call and can return an empty page
+  with a new cursor. Page until the cursor stops moving; stopping at the first empty page
+  misses everything.
+- The retention window's oldest ledger moves while you page, so a start ledger right at
+  the edge is rejected. The indexer keeps a margin of 50 ledgers.
+
+The design as first planned, which the implementation follows:
 
 Vercel functions are short-lived, so there is no `setInterval` loop. Run one
 catch-up pass per invocation: when the history screen loads, or from a scheduled
@@ -189,7 +200,7 @@ Recipient signs auth entry -> relayer (API route) -> Soroban RPC
                       token.transfer succeeds or the tx fails with a policy error
                                                     |
         chain reads (rule_of, spent_of, balance) -> sender console and vault state
-        (planned: indexer reads events -> DB -> payment history)
+        indexer reads events (on demand) -> DB -> payment history on both pages
 ```
 
 ## 12. Troubleshooting

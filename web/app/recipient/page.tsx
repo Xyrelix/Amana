@@ -2,6 +2,7 @@
 import type { Keypair } from "@stellar/stellar-sdk";
 import { Banknote, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { HistoryCard } from "@/components/history-card";
 import { PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
 import { RuleRow } from "@/components/rule-row";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
@@ -24,6 +25,8 @@ export default function Recipient() {
   const [requests, setRequests] = useState<PayRequest[]>([]);
   const [state, setState] = useState<VaultState | null>(null);
   const [payTo, setPayTo] = useState("");
+  const [sender, setSender] = useState<string | null>(null);
+  const [version, setVersion] = useState(0); // bumps after any change, so the history reloads
   // undefined while the key loads, null when there is none. A failed load is its own state so the
   // page never offers to create a key (and overwrite a good one) just because loading broke.
   const [kp, setKp] = useState<Keypair | null | undefined>(undefined);
@@ -44,6 +47,7 @@ export default function Recipient() {
       const [r, s] = await Promise.all([listRequests(v), getVaultState(v)]);
       setRequests(r);
       setState(s);
+      setVersion((x) => x + 1);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -55,7 +59,12 @@ export default function Recipient() {
     readKey();
     if (v) {
       refresh(v);
-      getVault(v).then((x) => setVaultKeyHex(x.recipient_key)).catch(() => setVaultKeyHex(null));
+      getVault(v)
+        .then((x) => {
+          setVaultKeyHex(x.recipient_key);
+          setSender(x.sender);
+        })
+        .catch(() => setVaultKeyHex(null));
     }
   }, [refresh, readKey]);
 
@@ -115,6 +124,7 @@ export default function Recipient() {
           </div>
         ))}
       </Card>
+      <HistoryCard vault={vault} sender={sender} rules={state?.rules ?? []} version={version} />
       <CashOut />
     </section>
   );
