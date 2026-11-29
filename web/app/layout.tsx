@@ -1,13 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { MotionProvider } from "@/components/motion";
 import { Badge } from "@/components/ui";
 import "./globals.css";
 
-const display = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
-const sans = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
+// Self-hosted from npm, so a build never depends on reaching Google Fonts.
+const display = localFont({
+  src: "../node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2",
+  variable: "--font-outfit",
+  weight: "100 900",
+});
+const sans = localFont({
+  src: "../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
+  variable: "--font-figtree",
+  weight: "300 900",
+});
 
 export const metadata: Metadata = {
   title: "Amana",

@@ -1,7 +1,7 @@
 "use client";
 import type { Keypair } from "@stellar/stellar-sdk";
 import { Check, Copy, ExternalLink, KeyRound, SendHorizontal, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
 import { ApiError, createRequest, toStroops, type PayRequest } from "@/lib/api";
 import { createKey, importKey, pay, publicKeyHex, removeKey } from "@/lib/recipient-key";
@@ -157,8 +157,14 @@ export function SigningKeyCard({
 
 // ---- Pay -------------------------------------------------------------------------------------
 
-export function PayCard({ vault, kp, onDone }: { vault: string; kp: Keypair | null; onDone: () => void }) {
+export function PayCard({
+  vault, kp, payTo, onDone,
+}: { vault: string; kp: Keypair | null; payTo?: string; onDone: () => void }) {
   const [payee, setPayee] = useState("");
+  // A rule's Pay button fills in its payee.
+  useEffect(() => {
+    if (payTo) setPayee(payTo);
+  }, [payTo]);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);

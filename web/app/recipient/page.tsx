@@ -3,10 +3,11 @@ import type { Keypair } from "@stellar/stellar-sdk";
 import { Banknote, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
+import { RuleRow } from "@/components/rule-row";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
 import {
-  cashOut, createRequest, fromStroops, getVault, listRequests, shortAddr, toStroops,
-  type PayRequest, type Withdrawal,
+  cashOut, createRequest, fromStroops, getVault, getVaultState, listRequests, shortAddr, toStroops,
+  type PayRequest, type VaultState, type Withdrawal,
 } from "@/lib/api";
 import { loadKey } from "@/lib/recipient-key";
 
@@ -17,11 +18,12 @@ const STATUS: Record<PayRequest["status"], { text: string; tone: "gold" | "green
   used: { text: "Paid", tone: "neutral" },
 };
 
-// ponytail: vault comes from ?vault=C... in the link the sender shares; balances and
-// rule-by-rule status need on-chain reads (rule_of/spent_of) and come with the bindings.
+// The vault comes from ?vault=C... in the link the sender shares.
 export default function Recipient() {
   const [vault, setVault] = useState("");
   const [requests, setRequests] = useState<PayRequest[]>([]);
+  const [state, setState] = useState<VaultState | null>(null);
+  const [payTo, setPayTo] = useState("");
   // undefined while the key loads, null when there is none. A failed load is its own state so the
   // page never offers to create a key (and overwrite a good one) just because loading broke.
   const [kp, setKp] = useState<Keypair | null | undefined>(undefined);
@@ -36,9 +38,12 @@ export default function Recipient() {
       .catch((e: Error) => setKeyError(e.message || "Couldn't load your signing key."));
   }, []);
 
+  // Requests from the app's database; balance and rule status straight from the chain.
   const refresh = useCallback(async (v: string) => {
     try {
-      setRequests(await listRequests(v));
+      const [r, s] = await Promise.all([listRequests(v), getVaultState(v)]);
+      setRequests(r);
+      setState(s);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -63,10 +68,37 @@ export default function Recipient() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6 py-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Your vault</h1>
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Your vault</h1>
+        <p className="mt-1 text-sm text-muted">Available</p>
+        <p className="font-display text-4xl font-semibold tracking-tight tabular-nums">
+          {state ? fromStroops(state.balance) : "…"} <span className="text-xl text-muted">MUSDC</span>
+        </p>
+      </div>
       <ErrorText>{error}</ErrorText>
+      <Card className="space-y-5">
+        <div>
+          <h2 className="font-semibold">What you can pay</h2>
+          <p className="text-sm text-muted">Set by your sender. Anything else needs their approval.</p>
+        </div>
+        {state?.rules.length === 0 && <p className="text-sm text-muted">No rules yet. Ask your sender to add some.</p>}
+        {state?.rules.map((r) => (
+          <RuleRow
+            key={r.payee}
+            rule={r}
+            action={
+              <button
+                className="rounded-md px-1.5 py-1 font-medium text-forest transition-colors duration-150 hover:bg-forest-tint"
+                onClick={() => setPayTo(r.payee)}
+              >
+                Pay
+              </button>
+            }
+          />
+        ))}
+      </Card>
       <SigningKeyCard kp={kp} loadError={keyError} onRetry={readKey} vaultKeyHex={vaultKeyHex} onChange={setKp} />
-      <PayCard vault={vault} kp={kp ?? null} onDone={() => refresh(vault)} />
+      <PayCard vault={vault} kp={kp ?? null} payTo={payTo} onDone={() => refresh(vault)} />
       <AskSender vault={vault} onSent={() => refresh(vault)} />
       <Card className="space-y-3">
         <h2 className="font-semibold">Your requests</h2>

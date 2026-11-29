@@ -1,8 +1,9 @@
 "use client";
 import { Check, Copy, Plus, Trash2, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PERIODS, RuleRow } from "@/components/rule-row";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
-import { addPayee, fromStroops, registerVault, shortAddr, toStroops, type RuleState } from "@/lib/api";
+import { addPayee, registerVault, toStroops, type RuleState } from "@/lib/api";
 import { connect, currentAddress, signXdr } from "@/lib/freighter";
 
 // The Stellar SDK loads only when the sender actually acts, and signing goes through the wallet.
@@ -162,17 +163,42 @@ export function FundCard({ address, vault, onDone }: { address: string; vault: s
   );
 }
 
-const PERIODS = [
-  { label: "Per day", seconds: 86_400 },
-  { label: "Per week", seconds: 604_800 },
-  { label: "Per month", seconds: 2_592_000 },
-  { label: "Per term (3 months)", seconds: 7_776_000 },
-];
-const periodLabel = (s: number) => PERIODS.find((p) => p.seconds === s)?.label.toLowerCase() ?? `every ${Math.round(s / 86400)} days`;
-const pretty = (category: string) => {
-  const t = category.replace(/_/g, " ");
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
+// Takes money back out of the vault to the sender's wallet (the contract's `reclaim`).
+export function ReclaimCard({ address, vault, onDone }: { address: string; vault: string; onDone: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function reclaim(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const stroops = toStroops(amount);
+      await withChain(address, (vt, sign) => vt.reclaim({ source: address, vault, amount: stroops, sign }));
+      setAmount("");
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={reclaim} className="space-y-3">
+        <div>
+          <h2 className="font-semibold">Take money back</h2>
+          <p className="text-sm text-muted">Moves MUSDC from the vault back to your wallet. Only you can do this.</p>
+        </div>
+        <Input placeholder="Amount in MUSDC" aria-label="Amount to take back" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Button variant="outline" disabled={busy || !amount}>{busy ? "Confirm in your wallet…" : "Take back"}</Button>
+        <ErrorText>{error}</ErrorText>
+      </form>
+    </Card>
+  );
+}
 
 export function RulesCard({
   address, vault, rules, onChanged,
@@ -222,33 +248,21 @@ export function RulesCard({
       </div>
 
       {rules.length === 0 && <p className="text-sm text-muted">No rules yet. Add one below.</p>}
-      {rules.map((r) => {
-        const left = BigInt(r.cap) - BigInt(r.spent);
-        const pct = Number((left * 100n) / BigInt(r.cap));
-        return (
-          <div key={r.payee} className="space-y-2">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-medium">{pretty(r.category)}</span>
-              <span className="text-muted tabular-nums">
-                {fromStroops(String(left < 0n ? 0n : left))} of {fromStroops(r.cap)} left {periodLabel(r.period)}
-              </span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-cream-deep">
-              <div className="h-full rounded-full bg-forest" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
-            </div>
-            <div className="flex items-center justify-between text-xs text-muted">
-              <span>Pays {shortAddr(r.payee)} only</span>
-              <button
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-danger transition-colors duration-150 hover:bg-danger-tint disabled:opacity-50"
-                disabled={busy}
-                onClick={() => remove(r)}
-              >
-                <Trash2 className="size-3.5" /> Remove
-              </button>
-            </div>
-          </div>
-        );
-      })}
+      {rules.map((r) => (
+        <RuleRow
+          key={r.payee}
+          rule={r}
+          action={
+            <button
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-danger transition-colors duration-150 hover:bg-danger-tint disabled:opacity-50"
+              disabled={busy}
+              onClick={() => remove(r)}
+            >
+              <Trash2 className="size-3.5" /> Remove
+            </button>
+          }
+        />
+      ))}
 
       <form onSubmit={add} className="space-y-3 border-t border-line pt-4">
         <h3 className="text-sm font-semibold">Add a rule</h3>

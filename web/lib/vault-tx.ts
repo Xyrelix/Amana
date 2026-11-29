@@ -95,6 +95,10 @@ export async function fundVault(a: { source: string; token: string; vault: strin
   }
 }
 
+/** Moves `amount` stroops from the vault back to the sender. Only the sender can. */
+export const reclaim = (a: { source: string; vault: string; amount: string; sign: Sign }) =>
+  run(a.source, call(a.vault, "reclaim", [i128(a.amount)]), a.sign);
+
 /** Approves one out-of-policy payment. The API verifies the returned hash before marking a request approved. */
 // ponytail: approve_once keeps one slot per payee, so a second approval for the same payee
 // overwrites the first until the first payment uses it up.

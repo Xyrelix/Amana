@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ConnectCard, FundCard, RulesCard, ShareCard, useWallet } from "@/components/sender-panels";
+import { ConnectCard, FundCard, ReclaimCard, RulesCard, ShareCard, useWallet } from "@/components/sender-panels";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import {
   fromStroops, getVault, getVaultState, listRequests, shortAddr,
@@ -80,6 +80,7 @@ export default function VaultPage() {
         <>
           <RulesCard address={address} vault={id} rules={state?.rules ?? []} onChanged={refresh} />
           <FundCard address={address} vault={id} onDone={refresh} />
+          <ReclaimCard address={address} vault={id} onDone={refresh} />
         </>
       )}
       <ShareCard vault={id} />
