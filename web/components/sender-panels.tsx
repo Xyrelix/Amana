@@ -3,7 +3,7 @@ import { Check, Copy, Plus, Trash2, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PERIODS, RuleRow } from "@/components/rule-row";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
-import { addPayee, registerVault, toStroops, type RuleState } from "@/lib/api";
+import { addPayee, fromStroops, registerVault, toStroops, type RuleState } from "@/lib/api";
 import { connect, currentAddress, signXdr } from "@/lib/freighter";
 
 // The Stellar SDK loads only when the sender actually acts, and signing goes through the wallet.
@@ -125,38 +125,107 @@ export function ShareCard({ vault }: { vault: string }) {
   );
 }
 
+// Pay in MUSDC directly, or in another asset that a Stellar path payment converts on the way in.
+const SOURCE_ASSET = process.env.NEXT_PUBLIC_SOURCE_ASSET; // e.g. "GBPT:G…"; unset = MUSDC only
+const SETTLEMENT_ASSET = process.env.NEXT_PUBLIC_SETTLEMENT_ASSET; // e.g. "MUSDC:G…"
+const SOURCE_CODE = SOURCE_ASSET?.split(":")[0];
+
 export function FundCard({ address, vault, onDone }: { address: string; vault: string; onDone: () => void }) {
+  const canConvert = !!SOURCE_ASSET && !!SETTLEMENT_ASSET;
+  const [mode, setMode] = useState<"direct" | "convert">("direct");
   const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [quote, setQuote] = useState<string | null>(null);
+  const [phase, setPhase] = useState("");
+  const [done, setDone] = useState("");
   const [error, setError] = useState("");
+  const converting = mode === "convert";
+
+  // Live quote while typing, for the convert option.
+  useEffect(() => {
+    setQuote(null);
+    if (!converting || !amount) return;
+    let stale = false;
+    const t = setTimeout(async () => {
+      try {
+        const stroops = BigInt(toStroops(amount));
+        const vt = await import("@/lib/vault-tx");
+        const q = await vt.quoteConversion({ sourceAsset: SOURCE_ASSET!, destAsset: SETTLEMENT_ASSET!, amount: stroops });
+        if (!stale) setQuote(fromStroops(q.destAmount.toString()));
+      } catch {
+        if (!stale) setQuote(null);
+      }
+    }, 400);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [amount, converting]);
 
   async function fund(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setDone("");
     const token = process.env.NEXT_PUBLIC_TOKEN_ID;
     if (!token) return setError("This deployment isn't configured to fund vaults.");
-    setBusy(true);
     try {
       const stroops = toStroops(amount);
-      await withChain(address, (vt, sign) => vt.fundVault({ source: address, token, vault, amount: stroops, sign }));
+      if (converting) {
+        const r = await withChain(address, (vt, sign) => vt.convertAndFund({
+          source: address, vault, token, sourceAsset: SOURCE_ASSET!, settlementAsset: SETTLEMENT_ASSET!,
+          amount: BigInt(stroops), sign, onPhase: setPhase,
+        }));
+        setDone(`Added ${fromStroops(r.received.toString())} MUSDC from ${amount} ${SOURCE_CODE}.`);
+      } else {
+        setPhase("Confirm in your wallet…");
+        await withChain(address, (vt, sign) => vt.fundVault({ source: address, token, vault, amount: stroops, sign }));
+        setDone(`Added ${amount} MUSDC.`);
+      }
       setAmount("");
       onDone();
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setBusy(false);
+      setPhase("");
     }
   }
 
+  const unit = converting ? SOURCE_CODE : "MUSDC";
   return (
     <Card>
       <form onSubmit={fund} className="space-y-3">
         <div>
           <h2 className="font-semibold">Add money</h2>
-          <p className="text-sm text-muted">Sends MUSDC from your wallet into the vault.</p>
+          <p className="text-sm text-muted">
+            {converting
+              ? `Pays in ${SOURCE_CODE} from your wallet. Stellar converts it to MUSDC on the way in.`
+              : "Sends MUSDC from your wallet into the vault."}
+          </p>
         </div>
-        <Input placeholder="Amount in MUSDC" aria-label="Amount to add" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Button disabled={busy || !amount}>{busy ? "Confirm in your wallet…" : "Add to vault"}</Button>
+        {canConvert && (
+          <div role="radiogroup" aria-label="Pay with" className="inline-flex rounded-xl bg-cream-deep p-1 text-sm">
+            {(["direct", "convert"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                onClick={() => setMode(m)}
+                className={`rounded-lg px-3 py-1.5 font-medium transition-colors duration-150 ${mode === m ? "bg-white text-forest shadow-sm" : "text-muted hover:text-forest"}`}
+              >
+                {m === "direct" ? "Pay in MUSDC" : `Pay in ${SOURCE_CODE}`}
+              </button>
+            ))}
+          </div>
+        )}
+        <Input placeholder={`Amount in ${unit}`} aria-label="Amount to add" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        {converting && amount && (
+          <p className="text-sm text-muted">
+            {quote ? <>About <span className="font-medium text-forest-ink tabular-nums">{quote} MUSDC</span> will be added. If the price moves more than 1%, nothing happens.</> : "Getting a price…"}
+          </p>
+        )}
+        <Button disabled={!!phase || !amount}>{phase ? "Working…" : converting ? "Convert and add" : "Add to vault"}</Button>
+        {phase && <p className="text-sm text-muted">{phase}</p>}
+        {done && <p className="rounded-xl bg-forest-tint p-3 text-sm">{done}</p>}
         <ErrorText>{error}</ErrorText>
       </form>
     </Card>

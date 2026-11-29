@@ -26,8 +26,8 @@ senders still face the same issues:
    - School: pay to the school's address only, up to X per term
    - Rent: pay to the landlord's address only, up to Y per month
    - Allowance: up to Z per week to the recipient's own cash-out account
-2. **Sender adds money** to the vault in the settlement token (MUSDC on testnet).
-   Converting from other assets with a Stellar path payment is planned, not built.
+2. **Sender adds money** to the vault, either in the settlement token (MUSDC on testnet)
+   or in pounds (GBPT on testnet), which a Stellar path payment converts on the way in.
 3. **Recipient** spends from the vault in the app. The contract itself checks
    every transfer against the rules, and the recipient never needs XLM.
 4. **Out-of-policy request?** The vault refuses with a plain-language reason. The
@@ -42,7 +42,7 @@ senders still face the same issues:
 |---|---|---|
 | Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app | Built |
 | Relayer / fee sponsorship | Recipient signs only; the relayer pays fees | Built |
-| Path payments | Sender pays in one asset; funds land as the settlement asset | Planned |
+| Path payments | Sender pays in pounds; funds land in the vault as the settlement asset | Built |
 | Sponsored reserves | Recipient account and trustline need no XLM from the recipient | Planned |
 | Anchors (SEP-24) | Cash-out to local currency | Simulated |
 
@@ -81,8 +81,10 @@ provider, or a local one), and the Freighter wallet set to **Testnet**.
 cp .env.example .env              # then set DATABASE_URL
 ./scripts/deploy-testnet.sh       # builds the wasm, funds test accounts, deploys MUSDC,
                                   # uploads the vault, and writes the rest of .env
-cd web && npm install
-npm run build && npm start        # or: npm run dev
+npm --prefix web install
+node scripts/setup-fx.mjs         # optional: test pounds (GBPT) + a GBPT/MUSDC pool, so the
+                                  # console can fund from pounds. Run before building.
+npm --prefix web run build && npm --prefix web start   # or: npm --prefix web run dev
 ```
 
 Open http://localhost:3000. The sender needs testnet XLM and some MUSDC: mint MUSDC
@@ -123,7 +125,7 @@ public key, then add rules and money as in steps 1 to 3.
 | Relayer (gasless recipient) | Done. Refusals return the vault's reason (`NotAllowed`, `OverCap`, `BadSignature`) |
 | Sender console (create vault, rules, funding, approvals) | Done. Tested end to end with an emulated Freighter; the real extension popup is not yet tested |
 | Recipient app (key, pay, ask sender, pay approved) | Done. The key is kept in browser storage for now |
-| Path-payment funding | Not built. Funding sends MUSDC directly from the wallet |
+| Path-payment funding | Done. Pay in GBPT; Stellar converts to MUSDC, with a live quote and 1% price protection |
 | Sponsored reserves | Not built |
 | Event indexer and payment history | Done. Read from the chain on demand and kept in Postgres past RPC's one-week window |
 | SEP-24 cash-out | Simulated on testnet |
@@ -148,6 +150,7 @@ script documents its inputs at the top:
 - `scripts/relay-test.mjs` recipient payments and the vault's refusal reasons
 - `scripts/approve-test.mjs` the approval flow and its verification rules
 - `scripts/vault-test.mjs`, `scripts/vault-api-test.mjs` vault creation, registration and live state
+- `scripts/convert-test.mjs` funding from pounds: conversion, exact amounts, price protection
 
 ## License
 

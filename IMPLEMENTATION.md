@@ -281,20 +281,25 @@ auth-mocking helpers in `soroban_sdk::testutils`, then test end to end on testne
 
 ## 6. Funding with path payments
 
-**Status: not built.** The sender console funds a vault with a direct
-`token.transfer(sender, vault, amount)` in MUSDC (`fundVault` in `web/lib/vault-tx.ts`).
-Converting from another asset is the plan below.
+**Built** (`convertAndFund` in `web/lib/vault-tx.ts`). The console's Add money card offers
+"Pay in MUSDC" (a direct `token.transfer`) or "Pay in GBPT" (converted).
 
 Classic path payments and Soroban invocations can't share one transaction, so
-funding is two steps:
+converting is two steps and two wallet signatures:
 
-1. **Convert:** the sender runs `pathPaymentStrictSend` (for example GBP-stablecoin to
-   the settlement asset), paying to their own account.
-2. **Deposit:** the sender calls `token.transfer(sender, vault, amount)`.
+1. **Convert:** a `pathPaymentStrictSend` from the source asset to the settlement asset,
+   paid to the sender's own account. The route and price come from Horizon's
+   `strict-send` path finder. `destMin` is the quote less 1%, so if the price moves more
+   than that, the conversion fails and nothing moves.
+2. **Add:** `token.transfer(sender, vault, amount)` for exactly what arrived. That amount
+   comes from the wallet's settlement-asset balance before and after the conversion,
+   not from the quote.
 
-The frontend runs both as one guided action: "Convert and send." If your
-protocol version supports classic payments to contract addresses, you can
-collapse this to one step; check the docs.
+If step 1 succeeds and step 2 is cancelled, the converted MUSDC stays in the sender's
+wallet. The card shows a live quote while the sender types.
+
+On testnet the GBPT/MUSDC route comes from a liquidity pool that `scripts/setup-fx.mjs`
+seeds (see INTEGRATION.md section 3).
 
 ## 7. Server (API routes)
 
@@ -426,7 +431,7 @@ Design notes:
 |---|---|---|
 | 1 | Contract + core tests; deploy script from scratch | Done |
 | 2 | Recipient signing + relayer; one in-policy payment on testnet | Done |
-| 3 | Sender console, rules, funding with path payment | Done, except path-payment funding |
+| 3 | Sender console, rules, funding with path payment | Done |
 | 4 | Approval flow, indexer, history UI | Done |
 | 5 | Simulated cash-out, polish, demo video, slides | Cash-out simulated; video and slides not done |
 

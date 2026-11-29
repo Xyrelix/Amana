@@ -43,11 +43,13 @@ The server verifies the sender's transactions against `RPC_URL`, `TOKEN_ID` and
 
 - **Settlement asset:** your own `MUSDC`, issued by an admin account and wrapped
   with `stellar contract asset deploy`. Swapping to real USDC later is a config change.
-- **Source asset for path payments (not built; the console funds in MUSDC directly,
-  and the deploy script doesn't seed this):** issue a second test asset (for example
-  `GBPT`) and create a small DEX offer or liquidity pool between `GBPT` and
-  `MUSDC` so path payments have a route. Without liquidity, the path payment
-  will fail, so seed this in the deploy script.
+- **Source asset for path payments:** `GBPT`, a test pound, issued by the same `issuer`.
+  `node scripts/setup-fx.mjs` (run once after the deploy script) creates a `market`
+  account, seeds a GBPT/MUSDC liquidity pool at about 1 GBPT to 1.27 MUSDC with a 0.3%
+  fee, gives the sender 1,000 GBPT, and writes `NEXT_PUBLIC_HORIZON_URL`,
+  `NEXT_PUBLIC_SOURCE_ASSET` and `NEXT_PUBLIC_SETTLEMENT_ASSET` to `.env`. It is safe to
+  re-run. Without liquidity there is no route and the conversion is refused. Leave
+  `NEXT_PUBLIC_SOURCE_ASSET` unset and the console offers MUSDC only.
 
 ## 4. Deploying a vault per recipient
 
@@ -108,7 +110,7 @@ allowed, with no popup) and `signXdr()`.
 Every sender action is a transaction from the sender's own account, built in
 `web/lib/vault-tx.ts` with an injectable signer (Freighter in the browser, a plain
 keypair in the scripts): deploy, `init`, `set_rule`, `remove_rule`, `approve_once`, and
-funding with a direct token transfer. Funding with a path payment first is not built.
+funding, either a direct token transfer or a classic path payment followed by one.
 `reclaim` exists on the contract but has no console button yet.
 
 The Freighter popup itself is untested. The browser tests answer Freighter's message
