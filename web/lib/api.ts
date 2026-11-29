@@ -46,8 +46,16 @@ export const createRequest = (b: { vault: string; payee: string; amount: string;
   call<PayRequest>("/requests", post(b));
 
 // Approving needs the hash of the sender's on-chain approve_once transaction; the server checks it.
-export const setRequestStatus = (id: number, status: "approved" | "declined", txHash?: string) =>
-  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status, txHash }) });
+export const approveRequest = (id: number, txHash: string) =>
+  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status: "approved", txHash }) });
+
+// What the sender's wallet signs (SEP-53) to decline. It names the request and the vault, so a
+// signature can only ever decline that one request. The server rebuilds the same text to verify.
+export const declineMessage = (id: number, vault: string) => `Amana: decline request ${id} in vault ${vault}`;
+
+// `signature` is the sender's SEP-53 signature over declineMessage, base64.
+export const declineRequest = (id: number, signature: string) =>
+  call<PayRequest>(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status: "declined", signature }) });
 
 export const cashOut = (b: { account: string; asset: string; amount: string }) =>
   call<Withdrawal>("/cashout", post(b));

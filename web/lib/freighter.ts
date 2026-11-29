@@ -1,4 +1,15 @@
-import { getAddress, getNetwork, isConnected, requestAccess, signTransaction } from "@stellar/freighter-api";
+import { getAddress, getNetwork, isConnected, requestAccess, signMessage, signTransaction } from "@stellar/freighter-api";
+
+// Asks the wallet to sign a text message (SEP-53); returns the 64-byte signature as base64.
+export async function signText(message: string, address: string): Promise<string> {
+  const res = await signMessage(message, { address, networkPassphrase: process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE });
+  if (res.error || !res.signedMessage) throw new Error(res.error?.message ?? "Freighter did not sign the message");
+  const sig: unknown = res.signedMessage;
+  // Typed as a Buffer, but across the extension boundary it may arrive as base64 text or plain bytes.
+  if (typeof sig === "string") return sig;
+  const bytes = sig instanceof Uint8Array ? sig : Uint8Array.from((sig as { data?: number[] }).data ?? []);
+  return btoa(String.fromCharCode(...bytes));
+}
 
 // The wallet's address if this site was already allowed (no popup), otherwise null.
 export async function currentAddress(): Promise<string | null> {

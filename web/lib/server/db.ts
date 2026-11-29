@@ -46,7 +46,11 @@ async function sql(): Promise<postgres.Sql> {
       amount TEXT NOT NULL, tx_hash TEXT NOT NULL)`)
     .then(() => s`CREATE INDEX IF NOT EXISTS vault_events_vault ON vault_events (vault, ledger DESC)`)
     // The ledger the next indexing pass for a vault starts from.
-    .then(() => s`CREATE TABLE IF NOT EXISTS vault_cursors (vault TEXT PRIMARY KEY, next_ledger INTEGER NOT NULL)`);
+    .then(() => s`CREATE TABLE IF NOT EXISTS vault_cursors (vault TEXT PRIMARY KEY, next_ledger INTEGER NOT NULL)`)
+    // One row per relayed payment attempt, with the fee the relayer agreed to pay (0 until known).
+    .then(() => s`CREATE TABLE IF NOT EXISTS relay_log (
+      id SERIAL PRIMARY KEY, vault TEXT NOT NULL, at BIGINT NOT NULL, fee BIGINT NOT NULL DEFAULT 0)`)
+    .then(() => s`CREATE INDEX IF NOT EXISTS relay_log_vault ON relay_log (vault, at)`);
   await g.__schema;
   return s;
 }
@@ -115,6 +119,26 @@ export async function setCursor(vault: string, nextLedger: number) {
   const s = await sql();
   await s`INSERT INTO vault_cursors (vault, next_ledger) VALUES (${vault}, ${nextLedger})
           ON CONFLICT (vault) DO UPDATE SET next_ledger = GREATEST(vault_cursors.next_ledger, EXCLUDED.next_ledger)`;
+}
+
+// Relay usage for a vault: attempts since `attemptsSince`, and fees committed since `feesSince`.
+export async function relayUsage(vault: string, attemptsSince: number, feesSince: number) {
+  const s = await sql();
+  const [row] = await s<{ attempts: number; fees: string }[]>`
+    SELECT COUNT(*) FILTER (WHERE at >= ${attemptsSince})::int AS attempts,
+           COALESCE(SUM(fee) FILTER (WHERE at >= ${feesSince}), 0)::text AS fees
+    FROM relay_log WHERE vault = ${vault}`;
+  return { attempts: row.attempts, fees: BigInt(row.fees) };
+}
+
+export async function logRelayAttempt(vault: string, at: number) {
+  const s = await sql();
+  return (await s<{ id: number }[]>`INSERT INTO relay_log (vault, at) VALUES (${vault}, ${at}) RETURNING id`)[0].id;
+}
+
+export async function setRelayFee(id: number, fee: bigint) {
+  const s = await sql();
+  await s`UPDATE relay_log SET fee = ${fee.toString()} WHERE id = ${id}`;
 }
 
 export async function addRequest(vault: string, payee: string, amount: string, note: string | null) {

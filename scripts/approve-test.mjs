@@ -70,6 +70,22 @@ const c = await newRequest(amount);
 r = await patch(c, { status: "approved", txHash: hash });
 check("the same approval cannot back a second request", r.status === 409 && /already used/.test(r.body.error), JSON.stringify(r));
 
+// Declining needs the sender's SEP-53 signature over a message naming this request and vault.
+const declineMessage = (id) => `Amana: decline request ${id} in vault ${VAULT}`;
+const b64 = (bytes) => Buffer.from(bytes).toString("base64");
+const d = await newRequest(amount);
+r = await patch(c, { status: "declined" });
+check("declining without a signature is refused", r.status === 400, JSON.stringify(r));
+r = await patch(c, { status: "declined", signature: b64(Keypair.random().signMessage(declineMessage(c))) });
+check("declining with someone else's signature is refused", r.status === 401, JSON.stringify(r));
+r = await patch(c, { status: "declined", signature: b64(sender.signMessage(declineMessage(d))) });
+check("the sender's signature for a different request is refused", r.status === 401, JSON.stringify(r));
+const sigC = b64(sender.signMessage(declineMessage(c)));
+r = await patch(c, { status: "declined", signature: sigC });
+check("the sender's signature for this request declines it", r.status === 200 && r.body.status === "declined", JSON.stringify(r));
+r = await patch(c, { status: "declined", signature: sigC });
+check("replaying that signature changes nothing", r.status === 409, JSON.stringify(r));
+
 // The approval is real on-chain: the recipient's payment now goes through the vault, once.
 const t = { vault: VAULT, payee: PAYEE, amount: String(amount) };
 const prep = (await call("POST", "/api/relay/prepare", t)).body;

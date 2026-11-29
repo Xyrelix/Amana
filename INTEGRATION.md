@@ -226,8 +226,11 @@ Recipient signs auth entry -> relayer (API route) -> Soroban RPC
 
 - Replace the in-app key with passkey signing (secp256r1) for the recipient. It lives
   in `localStorage` today, so any script on the page can read it.
-- Require a signed message to decline a request (declining is unauthenticated today),
-  and add a rate limit and fee cap on the relayer.
+- Check that the real Freighter extension's `signMessage` output verifies with
+  `Keypair.verifyMessage` (SEP-53). The decline flow was tested with an emulated wallet
+  that signs per SEP-53, not with the extension itself.
+- Make the relayer limits exact under concurrency (a row lock or an atomic counter), and
+  add a global cap across all vaults.
 - `approve_once` keeps one slot per payee; make it per request if overlapping
   approvals matter.
 - Add a timelock on `reclaim` and a global outflow cap.

@@ -103,7 +103,12 @@ export async function prepareTransfer(t: TransferInput): Promise<Prepared> {
   return { nonce, validUntilLedger, payloadHex };
 }
 
-export async function submitTransfer(s: Signed): Promise<{ hash: string }> {
+// `budget` sees the fee the relayer would pay (in stroops) after simulation and before it signs;
+// throwing there stops the payment with nothing submitted and no fee spent.
+export async function submitTransfer(
+  s: Signed,
+  opts: { budget?: (feeStroops: bigint) => Promise<void> } = {},
+): Promise<{ hash: string }> {
   const { server, passphrase, token, relayer } = env();
   const sig = Buffer.from(s.signatureHex, "hex");
   if (sig.length !== 64) throw new Error("signature must be 64 bytes");
@@ -146,6 +151,7 @@ export async function submitTransfer(s: Signed): Promise<{ hash: string }> {
 
   // ponytail: no per-recipient rate limit or sponsored-fee cap yet (IMPLEMENTATION.md section 7)
   const ready = rpc.assembleTransaction(tx, sim).build();
+  await opts.budget?.(BigInt(ready.fee));
   ready.sign(relayer);
   const sent = await server.sendTransaction(ready);
   if (sent.status === "ERROR") throw new Error("relay failed: " + JSON.stringify(sent.errorResult));

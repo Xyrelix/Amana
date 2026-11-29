@@ -321,7 +321,15 @@ A vault refusal comes back as HTTP 422 with `code` and a plain-language message
 (`NotAllowed`, `OverCap`, `BadSignature`). Passing a `requestId` ties the payment to a
 sender-approved request and marks it `used` after it settles.
 
-Not built: a per-recipient rate limit and a cap on total sponsored fees.
+Limits on what one vault can make the relayer do, all overridable by env (see `.env.example`):
+- **Attempts:** at most 30 payment attempts per vault per hour, refused ones included, so
+  nobody can flood the relayer with simulations. Over the limit: 429 `RateLimited`.
+- **Fee per payment:** at most 0.1 XLM. Over it: 422 `FeeTooHigh`.
+- **Fees per day:** at most 2 XLM of sponsored fees per vault per 24 hours. Over it: 429 `FeeCap`.
+
+Both fee checks run after simulation and before the relayer signs, so a payment over a cap
+is never submitted and costs nothing. Usage is logged in `relay_log`. Two simultaneous
+requests can each take the last free slot; that small overshoot is accepted for now.
 
 ### Approval requests
 
@@ -340,7 +348,11 @@ CREATE TABLE requests (
   against the ledger** before marking the request `approved`: the transaction
   succeeded, came from the vault's sender, and is a single `approve_once` call on that
   vault with exactly that payee and amount. `approval_tx` is unique, so one approval
-  can't back two requests. Declining needs no proof (unauthenticated for now).
+  can't back two requests.
+- To decline, the sender's wallet signs a text message (SEP-53, no transaction and no fee):
+  `Amana: decline request <id> in vault <vault>`. The server verifies it against the
+  vault's registered sender with `Keypair.verifyMessage`. Because the message names the
+  request, a signature can only ever decline that one request.
 - Only the relay route sets `used`, after a payment settles. Clients can't.
 
 ### Vault registration and live state

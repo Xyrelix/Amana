@@ -3,8 +3,10 @@ import { Check, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText } from "@/components/ui";
-import { connect, signXdr } from "@/lib/freighter";
-import { fromStroops, getRequest, getVault, setRequestStatus, shortAddr, type PayRequest } from "@/lib/api";
+import { connect, signText, signXdr } from "@/lib/freighter";
+import {
+  approveRequest, declineMessage, declineRequest, fromStroops, getRequest, getVault, shortAddr, type PayRequest,
+} from "@/lib/api";
 
 export default function Approve() {
   const id = Number(useParams<{ id: string }>().id);
@@ -32,13 +34,19 @@ export default function Approve() {
 
   // Approve on-chain first; the request is only marked approved once the server has verified the
   // transaction against the ledger, so the app can never show an approval the vault doesn't have.
+  // Both actions need the vault's own sender, connected in Freighter.
+  async function senderWallet(r: PayRequest) {
+    setPhase("Connecting your wallet…");
+    const address = await connect();
+    const vault = await getVault(r.vault);
+    if (vault.sender !== address)
+      throw new Error("This vault belongs to a different wallet. Switch to the sender's account in Freighter.");
+    return address;
+  }
+
   const approve = (r: PayRequest) =>
     run(async () => {
-      setPhase("Connecting your wallet…");
-      const address = await connect();
-      const vault = await getVault(r.vault);
-      if (vault.sender !== address)
-        throw new Error("This vault belongs to a different wallet. Switch to the sender's account in Freighter.");
+      const address = await senderWallet(r);
       setPhase("Confirm in your wallet…");
       const { approveOnChain } = await import("@/lib/vault-tx");
       const hash = await approveOnChain({
@@ -46,10 +54,17 @@ export default function Approve() {
         sign: (xdr) => signXdr(xdr, address),
       });
       setPhase("Recording your approval…");
-      return setRequestStatus(id, "approved", hash);
+      return approveRequest(id, hash);
     });
 
-  const decline = () => run(() => setRequestStatus(id, "declined"));
+  // Declining moves no money, so it's a signed message rather than a transaction (no fee).
+  const decline = (r: PayRequest) =>
+    run(async () => {
+      const address = await senderWallet(r);
+      setPhase("Confirm in your wallet…");
+      const signature = await signText(declineMessage(id, r.vault), address);
+      return declineRequest(id, signature);
+    });
 
   if (!req) return <p className="mx-auto max-w-md py-12 text-muted">{error || "Loading…"}</p>;
 
@@ -68,7 +83,7 @@ export default function Approve() {
           <Button size="lg" className="flex-1" disabled={busy} onClick={() => approve(req)}>
             <Check className="size-4" strokeWidth={2.25} /> {phase || "Approve once"}
           </Button>
-          <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={decline}>
+          <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={() => decline(req)}>
             <X className="size-4" strokeWidth={2.25} /> Decline
           </Button>
         </div>

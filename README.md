@@ -131,7 +131,8 @@ public key, then add rules and money as in steps 1 to 3.
 | Sender-side AI spend insights | Roadmap |
 
 Known limitations: testnet only; the recipient's key in `localStorage` should become
-a passkey before real funds; declining a request is unauthenticated; the vault keeps
+a passkey before real funds; the relayer's per-vault limits can be overshot slightly by
+simultaneous requests; the vault keeps
 one approval slot per payee, so a second approval for the same payee overwrites the
 first until it is used; the vault is unaudited.
 
