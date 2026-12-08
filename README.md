@@ -99,7 +99,7 @@ stellar contract invoke --id $TOKEN_ID --source issuer --network testnet -- \
 ## Demo script (3 minutes)
 
 Preparation: with the app running, `node scripts/demo-seed.mjs` creates and funds the
-test accounts, tops the sender up with MUSDC, and sets up a fresh vault with three
+test accounts (the recipient is a fresh key with no XLM each run), tops the sender up with MUSDC, and sets up a fresh vault with three
 rules and 600 MUSDC. It prints the console and recipient links and the addresses to
 type. Run it again to reset between rehearsals. Then use two browser profiles: the
 sender's with Freighter (import `stellar keys secret sender`), and the recipient's
@@ -115,7 +115,9 @@ public key, then add rules and money as in steps 1 to 3.
 5. Recipient tries an unknown address: the vault refuses and says why.
 6. Recipient taps "Ask your sender"; the sender approves once in Freighter;
    the recipient taps "Pay now" and the payment succeeds.
-7. Recipient cashes out the allowance (simulated anchor, labeled as such).
+7. Recipient taps "Set up my account": Amana creates their own account and pays its
+   reserve, still with no XLM held. Paying the weekly allowance to it now works.
+8. Recipient cashes out the allowance (simulated anchor, labeled as such).
 
 ## Status
 

@@ -8,9 +8,10 @@
 // balance, default 1000), VAULT_MUSDC (amount to put in the vault, default 600).
 //
 // What it does:
-//   1. Makes sure the CLI identities exist and are funded: sender, recipient, school, landlord,
-//      shop (shop has no rule: it's the "refused, ask the sender, approve" beat).
-//   2. Gives every account that receives MUSDC a trustline, and tops the sender up to SENDER_MUSDC.
+//   1. Makes sure the CLI identities exist and are funded: sender, school, landlord, shop (shop
+//      has no rule: it's the "refused, ask the sender, approve" beat). The recipient is a fresh,
+//      unfunded key every run, so the demo can show "Set up my account" with no XLM.
+//   2. Gives school, landlord, shop and the sender a MUSDC trustline, and tops the sender up to SENDER_MUSDC.
 //   3. Deploys and initializes a vault for the recipient's key, registers it through the API
 //      (the same ledger-verified path as the console), adds three rules and funds it.
 //   4. Prints the links and addresses the demo script needs.
@@ -60,7 +61,10 @@ async function ensureFunded(name) {
 }
 
 if (!exists("issuer")) throw new Error("No 'issuer' identity: run scripts/deploy-testnet.sh first");
-for (const name of ["sender", "recipient", "school", "landlord", "shop"]) await ensureFunded(name);
+for (const name of ["sender", "school", "landlord", "shop"]) await ensureFunded(name);
+// Overwrites the previous run's recipient: it was only ever used for that run's vault.
+cli("keys", "generate", "recipient", "--overwrite");
+step("created a fresh recipient key (no XLM, no account yet)");
 
 // ---- 2. Trustlines and the sender's MUSDC ----------------------------------------------------
 
@@ -68,7 +72,7 @@ const issuer = address("issuer");
 const musdcBalance = (acct) =>
   acct?.balances?.find((b) => b.asset_code === "MUSDC" && b.asset_issuer === issuer);
 
-for (const name of ["sender", "recipient", "school", "landlord", "shop"]) {
+for (const name of ["sender", "school", "landlord", "shop"]) {
   if (!musdcBalance(await account(address(name)))) {
     cli("tx", "new", "change-trust", "--source", name, "--line", `MUSDC:${issuer}`, "--network", "testnet");
     step(`added a MUSDC trustline for ${name}`);
@@ -135,6 +139,8 @@ Sender console     ${API.replace("127.0.0.1", "localhost")}/sender/vault/${vault
 
 Recipient page     ${API.replace("127.0.0.1", "localhost")}/recipient?vault=${vault}
   Import this key in the recipient's browser profile: stellar keys secret recipient
+  The recipient has no account yet: tap "Set up my account" (sponsored, no XLM) before
+  paying the weekly allowance to it.
 
 Addresses to type during the demo
   School           ${address("school")}   allowed, 500 per term
