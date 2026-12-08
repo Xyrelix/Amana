@@ -40,7 +40,7 @@ export default function VaultPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6 py-8">
-      <Link href="/sender" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-forest">
+      <Link href="/sender" className="-my-2 inline-flex items-center gap-1.5 py-2.5 text-sm text-muted hover:text-forest">
         <ArrowLeft className="size-4" /> All vaults
       </Link>
 

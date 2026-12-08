@@ -205,14 +205,14 @@ export function PayCard({
   }
 
   return (
-    <Card>
+    <Card id="pay" className="scroll-mt-6">
       <form onSubmit={submit} className="space-y-3">
         <div>
           <h2 className="font-semibold">Pay from your vault</h2>
           <p className="text-sm text-muted">The vault checks every payment against your sender&apos;s rules.</p>
         </div>
         <Input placeholder="Pay to (G… address)" aria-label="Pay to" value={payee} onChange={(e) => setPayee(e.target.value)} />
-        <Input placeholder="Amount in MUSDC" aria-label="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Input id="pay-amount" placeholder="Amount in MUSDC" aria-label="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <Button disabled={busy || !kp || !payee || !amount}>
           <SendHorizontal className="size-4" strokeWidth={2} /> {busy ? "Paying…" : "Pay"}
         </Button>

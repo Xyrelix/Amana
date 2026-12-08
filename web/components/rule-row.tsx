@@ -24,7 +24,7 @@ export function RuleRow({ rule, action }: { rule: RuleState; action?: ReactNode 
   const pct = Number((shown * 100n) / BigInt(rule.cap));
   return (
     <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
         <span className="font-medium">{prettyCategory(rule.category)}</span>
         <span className="text-muted tabular-nums">
           {fromStroops(String(shown))} of {fromStroops(rule.cap)} left {periodLabel(rule.period)}

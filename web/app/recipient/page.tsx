@@ -98,8 +98,13 @@ export default function Recipient() {
             rule={r}
             action={
               <button
-                className="rounded-md px-1.5 py-1 font-medium text-forest transition-colors duration-150 hover:bg-forest-tint"
-                onClick={() => setPayTo(r.payee)}
+                className="-my-2 min-h-10 rounded-md px-3 font-medium text-forest transition-colors duration-150 hover:bg-forest-tint"
+                onClick={() => {
+                  setPayTo(r.payee);
+                  // The form is further down on a phone: bring it up and go straight to the amount.
+                  document.getElementById("pay")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  document.getElementById("pay-amount")?.focus({ preventScroll: true });
+                }}
               >
                 Pay
               </button>
