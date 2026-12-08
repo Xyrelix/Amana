@@ -1,5 +1,5 @@
 import type { Keypair } from "@stellar/stellar-sdk";
-import { prepareTransfer, submitTransfer, type TransferInput } from "./api";
+import { prepareAccount, prepareTransfer, submitAccount, submitTransfer, type TransferInput } from "./api";
 
 // The recipient's ed25519 signing key lives in this browser. It never goes to the server: the
 // relayer only ever receives signatures over a prepared payload.
@@ -55,4 +55,14 @@ export async function pay(kp: Keypair, t: TransferInput, requestId?: number): Pr
   const p = await prepareTransfer(t);
   const signatureHex = toHex(kp.sign(fromHex(p.payloadHex) as never));
   return submitTransfer({ ...t, nonce: p.nonce, validUntilLedger: p.validUntilLedger, signatureHex, requestId });
+}
+
+// Sets up the recipient's own account with no XLM: the server builds a sponsored transaction,
+// this key signs its hash, and the server rebuilds the same transaction and submits it.
+export async function setUpAccount(kp: Keypair, vault: string): Promise<void> {
+  const p = await prepareAccount(vault);
+  if (p.ready) return;
+  if (p.account !== kp.publicKey()) throw new Error("This key doesn't match the vault's recipient.");
+  const { create, trust, sequence, maxTime } = p;
+  await submitAccount(vault, { create, trust, sequence, maxTime, signatureHex: toHex(kp.sign(fromHex(p.txHashHex) as never)) });
 }

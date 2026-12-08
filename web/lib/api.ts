@@ -106,3 +106,12 @@ export function fromStroops(stroops: string): string {
 }
 
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+// The recipient's own Stellar account (allowance and cash-out). The relayer sets it up and pays
+// its reserves; the recipient signs once.
+export interface AccountStatus { account: string; ready: boolean; balance: string | null }
+export interface AccountPrepared { ready: false; account: string; create: boolean; trust: boolean; sequence: string; maxTime: number; txHashHex: string }
+export const getAccountStatus = (vault: string) => call<AccountStatus>(`/vaults/${vault}/account`);
+export const prepareAccount = (vault: string) => call<AccountPrepared | { ready: true; account: string }>(`/vaults/${vault}/account`, post({}));
+export const submitAccount = (vault: string, b: Omit<AccountPrepared, "ready" | "account" | "txHashHex"> & { signatureHex: string }) =>
+  call<{ hash: string }>(`/vaults/${vault}/account`, post(b));
