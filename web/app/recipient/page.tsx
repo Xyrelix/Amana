@@ -3,7 +3,7 @@ import type { Keypair } from "@stellar/stellar-sdk";
 import { Banknote, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { HistoryCard } from "@/components/history-card";
-import { PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
+import { AccountCard, PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
 import { RuleRow } from "@/components/rule-row";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
 import {
@@ -33,6 +33,7 @@ export default function Recipient() {
   const [keyError, setKeyError] = useState("");
   const [vaultKeyHex, setVaultKeyHex] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [ownAccount, setOwnAccount] = useState("");
 
   const readKey = useCallback(() => {
     setKeyError("");
@@ -125,7 +126,8 @@ export default function Recipient() {
         ))}
       </Card>
       <HistoryCard vault={vault} sender={sender} rules={state?.rules ?? []} version={version} />
-      <CashOut />
+      <AccountCard vault={vault} kp={kp ?? null} onStatus={(s) => setOwnAccount(s.ready ? s.account : "")} />
+      <CashOut ownAccount={ownAccount} />
     </section>
   );
 }
@@ -171,8 +173,12 @@ function AskSender({ vault, onSent }: { vault: string; onSent: () => void }) {
   );
 }
 
-function CashOut() {
+function CashOut({ ownAccount }: { ownAccount: string }) {
   const [account, setAccount] = useState("");
+  // Prefill with the recipient's own account once it's set up.
+  useEffect(() => {
+    if (ownAccount) setAccount((a) => a || ownAccount);
+  }, [ownAccount]);
   const [amount, setAmount] = useState("");
   const [result, setResult] = useState<Withdrawal | null>(null);
   const [error, setError] = useState("");

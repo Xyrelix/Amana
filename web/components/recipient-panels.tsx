@@ -1,10 +1,10 @@
 "use client";
 import type { Keypair } from "@stellar/stellar-sdk";
-import { Check, Copy, ExternalLink, KeyRound, SendHorizontal, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Check, Copy, ExternalLink, KeyRound, SendHorizontal, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
-import { ApiError, createRequest, toStroops, type PayRequest } from "@/lib/api";
-import { createKey, importKey, pay, publicKeyHex, removeKey } from "@/lib/recipient-key";
+import { ApiError, createRequest, getAccountStatus, shortAddr, toStroops, type AccountStatus, type PayRequest } from "@/lib/api";
+import { createKey, importKey, pay, publicKeyHex, removeKey, setUpAccount } from "@/lib/recipient-key";
 
 const explorer = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
@@ -257,5 +257,72 @@ export function PayApproved({ kp, request, onPaid }: { kp: Keypair | null; reque
       <Button disabled={busy || !kp} onClick={go}>{busy ? "Paying…" : "Pay now"}</Button>
       <ErrorText>{error}</ErrorText>
     </div>
+  );
+}
+
+// ---- The recipient's own account ---------------------------------------------------------------
+
+// The account your allowance is paid to and cash-out starts from. Amana sets it up and pays its
+// network reserves, so it works without any XLM.
+export function AccountCard({
+  vault, kp, onStatus,
+}: { vault: string; kp: Keypair | null; onStatus: (s: AccountStatus) => void }) {
+  const [status, setStatus] = useState<AccountStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load() {
+    try {
+      const s = await getAccountStatus(vault);
+      setStatus(s);
+      onStatus(s);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  useEffect(() => { load(); }, [vault]);
+
+  async function setUp() {
+    if (!kp) return;
+    setBusy(true);
+    setError("");
+    try {
+      await setUpAccount(kp, vault);
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Your account</h2>
+        {status && <Badge tone={status.ready ? "green" : "gold"}>{status.ready ? "Ready" : "Not set up"}</Badge>}
+      </div>
+      <p className="text-sm text-muted">
+        Where your allowance arrives and cash-out starts. Amana sets it up and pays the network
+        reserve, so you never need XLM.
+      </p>
+      {status && (
+        <p className="text-sm">
+          <span className="font-mono">{shortAddr(status.account)}</span>
+          {status.ready && status.balance !== null && (
+            <span className="tabular-nums"> · {Number(status.balance).toLocaleString("en-US", { maximumFractionDigits: 7 })} MUSDC</span>
+          )}
+        </p>
+      )}
+      {status && !status.ready && (
+        <>
+          <Button onClick={setUp} disabled={busy || !kp}>
+            <Wallet className="size-4" strokeWidth={2} /> {busy ? "Setting up…" : "Set up my account"}
+          </Button>
+          {!kp && <p className="text-sm text-muted">Create or import your signing key first.</p>}
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </Card>
   );
 }
