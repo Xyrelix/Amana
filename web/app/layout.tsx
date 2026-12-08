@@ -35,21 +35,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body className="flex min-h-screen flex-col">
         <MotionProvider>
-          <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5">
+          <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-5">
             <Link href="/" aria-label="Amana home">
               <Logo />
             </Link>
-            <nav className="flex items-center gap-1 text-sm font-medium">
+            <nav className="flex items-center text-sm font-medium sm:gap-1">
               {nav.map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}
-                  className="rounded-lg px-3 py-2 text-muted transition-colors duration-150 hover:bg-forest-tint hover:text-forest"
+                  className="rounded-lg px-2.5 py-2 text-muted sm:px-3 transition-colors duration-150 hover:bg-forest-tint hover:text-forest"
                 >
                   {n.label}
                 </Link>
               ))}
-              <span className="ml-2">
+              <span className="ml-1 sm:ml-2">
                 <Badge tone="gold">Testnet</Badge>
               </span>
             </nav>
