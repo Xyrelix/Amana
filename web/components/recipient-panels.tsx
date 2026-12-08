@@ -1,6 +1,5 @@
 "use client";
 import type { Keypair } from "@stellar/stellar-sdk";
-import { Check, Copy, ExternalLink, KeyRound, SendHorizontal, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText, Input } from "@/components/ui";
 import { ApiError, createRequest, getAccountStatus, shortAddr, toStroops, type AccountStatus, type PayRequest } from "@/lib/api";
@@ -16,7 +15,7 @@ function TxLink({ hash }: { hash: string }) {
       rel="noreferrer"
       className="inline-flex items-center gap-1 font-medium text-forest underline underline-offset-2"
     >
-      View transaction <ExternalLink className="size-3.5" />
+      View transaction
     </a>
   );
 }
@@ -68,10 +67,7 @@ export function SigningKeyCard({
   if (!kp)
     return (
       <Card className="space-y-3">
-        <div className="flex items-center gap-2">
-          <KeyRound className="size-4 text-forest" />
-          <h2 className="font-semibold">Your signing key</h2>
-        </div>
+        <h2 className="font-semibold">Your signing key</h2>
         <p className="text-sm text-muted">
           You approve payments by signing with a key kept in this browser. It never leaves your device.
         </p>
@@ -98,15 +94,12 @@ export function SigningKeyCard({
   return (
     <Card className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <KeyRound className="size-4 text-forest" />
-          <h2 className="font-semibold">Your signing key</h2>
-        </div>
+        <h2 className="font-semibold">Your signing key</h2>
         {matches === true && (
-          <Badge tone="green"><ShieldCheck className="size-3.5" /> Matches this vault</Badge>
+          <Badge tone="green">Matches this vault</Badge>
         )}
         {matches === false && (
-          <Badge tone="danger"><ShieldAlert className="size-3.5" /> Not this vault&apos;s key</Badge>
+          <Badge tone="danger">Not this vault&apos;s key</Badge>
         )}
       </div>
       {matches === false && (
@@ -127,7 +120,7 @@ export function SigningKeyCard({
             setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          {copied ? "Copied" : "Copy"}
         </Button>
       </div>
       {showSecret && (
@@ -214,7 +207,7 @@ export function PayCard({
         <Input placeholder="Pay to (G… address)" aria-label="Pay to" value={payee} onChange={(e) => setPayee(e.target.value)} />
         <Input id="pay-amount" placeholder="Amount in MUSDC" aria-label="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <Button disabled={busy || !kp || !payee || !amount}>
-          <SendHorizontal className="size-4" strokeWidth={2} /> {busy ? "Paying…" : "Pay"}
+          {busy ? "Paying…" : "Pay"}
         </Button>
         {!kp && <p className="text-sm text-muted">Create or import your signing key first.</p>}
         <ErrorText>{error?.message}</ErrorText>
@@ -317,7 +310,7 @@ export function AccountCard({
       {status && !status.ready && (
         <>
           <Button onClick={setUp} disabled={busy || !kp}>
-            <Wallet className="size-4" strokeWidth={2} /> {busy ? "Setting up…" : "Set up my account"}
+            {busy ? "Setting up…" : "Set up my account"}
           </Button>
           {!kp && <p className="text-sm text-muted">Create or import your signing key first.</p>}
         </>

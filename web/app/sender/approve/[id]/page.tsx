@@ -1,5 +1,4 @@
 "use client";
-import { Check, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, ErrorText } from "@/components/ui";
@@ -81,10 +80,10 @@ export default function Approve() {
       {req.status === "pending" ? (
         <div className="flex gap-3">
           <Button size="lg" className="flex-1" disabled={busy} onClick={() => approve(req)}>
-            <Check className="size-4" strokeWidth={2.25} /> {phase || "Approve once"}
+            {phase || "Approve once"}
           </Button>
           <Button size="lg" variant="outline" className="flex-1" disabled={busy} onClick={() => decline(req)}>
-            <X className="size-4" strokeWidth={2.25} /> Decline
+            Decline
           </Button>
         </div>
       ) : (

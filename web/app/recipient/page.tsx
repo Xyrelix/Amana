@@ -1,6 +1,5 @@
 "use client";
 import type { Keypair } from "@stellar/stellar-sdk";
-import { Banknote, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { HistoryCard } from "@/components/history-card";
 import { AccountCard, PayApproved, PayCard, SigningKeyCard } from "@/components/recipient-panels";
@@ -171,7 +170,7 @@ function AskSender({ vault, onSent }: { vault: string; onSent: () => void }) {
         <Input placeholder="What is it for?" aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
         <ErrorText>{error}</ErrorText>
         <Button disabled={busy}>
-          <Send className="size-4" strokeWidth={2} /> Send request
+          Send request
         </Button>
       </form>
     </Card>
@@ -215,7 +214,7 @@ function CashOut({ ownAccount }: { ownAccount: string }) {
         <Input placeholder="Amount in MUSDC" aria-label="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <ErrorText>{error}</ErrorText>
         <Button disabled={busy}>
-          <Banknote className="size-4" strokeWidth={2} /> Cash out
+          Cash out
         </Button>
         {result && (
           <p className="rounded-xl bg-forest-tint p-3 text-sm text-forest-ink">

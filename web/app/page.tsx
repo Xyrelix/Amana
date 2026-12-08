@@ -1,25 +1,20 @@
-import { ArrowRight, Banknote, LockKeyhole, SlidersHorizontal, Wallet } from "lucide-react";
 import { Reveal } from "@/components/motion";
 import { ButtonLink, Card } from "@/components/ui";
 
 const steps = [
   {
-    icon: SlidersHorizontal,
     title: "Set the rules",
     body: "Choose who can be paid and how much per period: the school, the landlord, a weekly allowance.",
   },
   {
-    icon: Wallet,
     title: "Fund the vault",
     body: "Send from any supported asset. A Stellar path payment converts it in one step.",
   },
   {
-    icon: LockKeyhole,
     title: "The contract enforces it",
     body: "Every payment is checked on-chain against your rules. Nothing outside them goes through.",
   },
   {
-    icon: Banknote,
     title: "Cash out locally",
     body: "Your family member withdraws the allowance to local currency through a Stellar anchor.",
   },
@@ -54,7 +49,7 @@ export default function Home() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <ButtonLink href="/sender" size="lg">
-              I&apos;m sending money <ArrowRight className="size-4" strokeWidth={2} />
+              I&apos;m sending money
             </ButtonLink>
             <ButtonLink href="/recipient" variant="outline" size="lg">
               I&apos;m receiving money
@@ -94,10 +89,7 @@ export default function Home() {
           {steps.map((s, i) => (
             <Reveal key={s.title} delay={i * 0.07}>
               <Card className="h-full">
-                <span className="grid size-10 place-items-center rounded-xl bg-forest-tint text-forest">
-                  <s.icon className="size-5" strokeWidth={1.75} />
-                </span>
-                <h3 className="mt-4 font-semibold">{s.title}</h3>
+                <h3 className="font-semibold">{s.title}</h3>
                 <p className="mt-1.5 text-sm text-muted">{s.body}</p>
               </Card>
             </Reveal>

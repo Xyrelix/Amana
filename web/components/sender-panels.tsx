@@ -1,5 +1,4 @@
 "use client";
-import { Check, Copy, Plus, Trash2, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PERIODS, RuleRow } from "@/components/rule-row";
 import { Button, Card, ErrorText, Input } from "@/components/ui";
@@ -27,10 +26,7 @@ export function ConnectCard({ onConnect }: { onConnect: () => Promise<void> }) {
   const [error, setError] = useState("");
   return (
     <Card className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Wallet className="size-4 text-forest" />
-        <h2 className="font-semibold">Connect your wallet</h2>
-      </div>
+      <h2 className="font-semibold">Connect your wallet</h2>
       <p className="text-sm text-muted">
         Use the Freighter wallet on Testnet. Every action here is signed by you, and nothing moves without it.
       </p>
@@ -87,7 +83,7 @@ export function CreateVaultCard({ address, onCreated }: { address: string; onCre
         </div>
         <Input placeholder="Recipient's public key" aria-label="Recipient's public key" value={key} onChange={(e) => setKey(e.target.value)} />
         <Button disabled={!!phase || !key}>
-          <Plus className="size-4" strokeWidth={2} /> {phase ? "Working…" : "Create vault"}
+          {phase ? "Working…" : "Create vault"}
         </Button>
         {phase && <p className="text-sm text-muted">{phase}</p>}
         <ErrorText>{error}</ErrorText>
@@ -118,7 +114,7 @@ export function ShareCard({ vault }: { vault: string }) {
             setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          {copied ? "Copied" : "Copy"}
         </Button>
       </div>
     </Card>
@@ -327,7 +323,7 @@ export function RulesCard({
               disabled={busy}
               onClick={() => remove(r)}
             >
-              <Trash2 className="size-3.5" /> Remove
+              Remove
             </button>
           }
         />
@@ -349,7 +345,7 @@ export function RulesCard({
           </select>
         </div>
         <Button disabled={busy || !label || !payee || !cap}>
-          <Plus className="size-4" strokeWidth={2} /> {busy ? "Confirm in your wallet…" : "Add rule"}
+          {busy ? "Confirm in your wallet…" : "Add rule"}
         </Button>
         <ErrorText>{error}</ErrorText>
       </form>

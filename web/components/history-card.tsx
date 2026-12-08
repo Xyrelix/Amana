@@ -1,5 +1,4 @@
 "use client";
-import { ArrowDownLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { prettyCategory } from "@/components/rule-row";
 import { Card, ErrorText } from "@/components/ui";
@@ -55,9 +54,6 @@ export function HistoryCard({
       {events?.length === 0 && <p className="text-sm text-muted">No payments yet.</p>}
       {events?.map((e) => (
         <div key={e.id} className="flex items-center gap-3 border-t border-line pt-3 text-sm">
-          <span className={`grid size-8 shrink-0 place-items-center rounded-full ${e.kind === "in" ? "bg-forest-tint text-forest" : "bg-cream-deep text-muted"}`}>
-            {e.kind === "in" ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
-          </span>
           <div className="min-w-0 flex-1">
             <p className="font-medium">{describe(e, sender, rules)}</p>
             <p className="text-xs text-muted">{when(e.at)}</p>
@@ -70,9 +66,9 @@ export function HistoryCard({
             target="_blank"
             rel="noreferrer"
             aria-label="View transaction"
-            className="rounded-md p-1 text-muted transition-colors duration-150 hover:bg-forest-tint hover:text-forest"
+            className="-my-2 rounded-md px-2 py-2.5 text-xs text-muted transition-colors duration-150 hover:bg-forest-tint hover:text-forest"
           >
-            <ExternalLink className="size-3.5" />
+            View
           </a>
         </div>
       ))}
