@@ -8,7 +8,8 @@ enforced on-chain. School fees can only go to the school. Rent goes to the
 landlord. The weekly allowance is capped. Anything outside the rules needs the
 sender's one-tap approval.
 
-Status: working end to end on **Stellar testnet**. See [Status](#status) for what
+Status: working end to end on **Stellar testnet**. Live demo:
+https://amana-prop-pay.vercel.app. See [Status](#status) for what
 is built, what is simulated and what is planned.
 
 ## The problem

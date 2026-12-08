@@ -400,7 +400,7 @@ day before it was registered; anything older than RPC's window is not recoverabl
 | `POST /api/requests`, `GET /api/requests` | approval flow |
 | `GET /api/requests/:id`, `PATCH /api/requests/:id` | read a request; approve (with proof) or decline |
 | `POST /api/cashout` | start (simulated) SEP-24 withdrawal |
-| `GET /api/health` | liveness |
+| `GET /api/health` | liveness and a database check (503 if Postgres is unreachable) |
 
 ## 8. Frontend
 
@@ -422,8 +422,8 @@ Design notes:
   with an "Ask your sender to approve it" action for out-of-policy payments.
 - The recipient's key card flags a key that doesn't match the vault before any payment.
 - A failed key load never offers to create a new key, so a good key can't be overwritten.
-- Not built: a mobile-first polish pass, and per-rule status on the recipient page
-  ("School fees: 300 of 500 available"); the sender's vault page shows this today.
+- The recipient page shows per-rule status ("School fees: 300 of 500 available").
+- Not built: a mobile-first polish pass.
 
 ## 9. Build order (3 to 5 days)
 
@@ -433,7 +433,7 @@ Design notes:
 | 2 | Recipient signing + relayer; one in-policy payment on testnet | Done |
 | 3 | Sender console, rules, funding with path payment | Done |
 | 4 | Approval flow, indexer, history UI | Done |
-| 5 | Simulated cash-out, polish, demo video, slides | Cash-out simulated; video and slides not done |
+| 5 | Simulated cash-out, polish, demo video, slides | Cash-out simulated; slides in `pitch/`; video not done |
 
 ## 10. Definition of done
 
