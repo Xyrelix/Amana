@@ -174,5 +174,6 @@ export async function transitionRequest(id: number, from: RequestStatus, to: Req
 
 // For /api/health: connects and ensures the schema, so a missing or unreachable database shows up.
 export async function ping() {
-  await (await sql())`SELECT 1`;
+  const s = await sql();
+  await s`SELECT 1`;
 }
