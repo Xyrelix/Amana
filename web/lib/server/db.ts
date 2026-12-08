@@ -50,7 +50,9 @@ async function sql(): Promise<postgres.Sql> {
     // One row per relayed payment attempt, with the fee the relayer agreed to pay (0 until known).
     .then(() => s`CREATE TABLE IF NOT EXISTS relay_log (
       id SERIAL PRIMARY KEY, vault TEXT NOT NULL, at BIGINT NOT NULL, fee BIGINT NOT NULL DEFAULT 0)`)
-    .then(() => s`CREATE INDEX IF NOT EXISTS relay_log_vault ON relay_log (vault, at)`);
+    .then(() => s`CREATE INDEX IF NOT EXISTS relay_log_vault ON relay_log (vault, at)`)
+    // A failed setup (database down at cold start) is retried on the next query, not cached forever.
+    .catch((e) => { g.__schema = undefined; throw e; });
   await g.__schema;
   return s;
 }
@@ -168,4 +170,9 @@ export async function transitionRequest(id: number, from: RequestStatus, to: Req
   return (await s<PayRequest[]>`
     UPDATE requests SET status = ${to}, approval_tx = COALESCE(${approvalTx ?? null}, approval_tx)
     WHERE id = ${id} AND status = ${from} RETURNING *`)[0];
+}
+
+// For /api/health: connects and ensures the schema, so a missing or unreachable database shows up.
+export async function ping() {
+  await (await sql())`SELECT 1`;
 }
