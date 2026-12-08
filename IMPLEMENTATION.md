@@ -424,7 +424,8 @@ Design notes:
 - The recipient's key card flags a key that doesn't match the vault before any payment.
 - A failed key load never offers to create a new key, so a good key can't be overwritten.
 - The recipient page shows per-rule status ("School fees: 300 of 500 available").
-- Not built: a mobile-first polish pass.
+- Mobile: every page fits a 320 px screen without sideways scrolling; buttons are at least
+  40 px tall; a rule's Pay button scrolls the pay form into view and focuses the amount.
 
 ## 9. Build order (3 to 5 days)
 
