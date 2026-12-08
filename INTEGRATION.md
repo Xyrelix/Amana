@@ -119,19 +119,25 @@ everything the app sends and receives but not the extension's own UI.
 
 ## 8. Sponsored reserves (recipient onboarding)
 
-**Not built.** Today a payee that is a classic account needs a trustline to `MUSDC`
-before the vault can pay it (the tests set this up with `stellar tx new change-trust`).
+**Built** for the recipient's own account (`web/lib/server/onboard.ts`, served by
+`/api/vaults/:id/account`, card "Your account" on the recipient page). That account is
+the recipient's signing key as a G address: the allowance rule pays it and cash-out
+starts from it.
 
-If the recipient also needs a classic G account (for the cash-out destination):
+1. `POST /api/vaults/:id/account` with no body: the relayer builds one transaction with
+   `beginSponsoringFutureReserves`, `createAccount` (0 XLM, if the account doesn't exist),
+   `changeTrust` for `MUSDC` (if missing) and `endSponsoringFutureReserves`, and returns
+   its hash.
+2. The recipient's key signs the hash in the browser.
+3. `POST` again with the signature and the prepared fields: the server rebuilds the same
+   transaction, checks the signature, adds the relayer's, and submits. No client-built XDR
+   is accepted, the same rule as the payment relayer.
 
-1. Sender or relayer creates the account using sponsorship: a transaction with
-   `beginSponsoringFutureReserves`, `createAccount`, `changeTrust` for `MUSDC`,
-   and `endSponsoringFutureReserves`.
-2. The recipient signs only the end-sponsoring operation.
-3. The recipient now holds `MUSDC` with no XLM of their own.
-
-Add this recipient G account as a payee with category `allowance`. Cash-out starts
-from there.
+Limits: the account is derived from the vault's registered recipient key, so the relayer
+only sponsors accounts of registered vaults, once each, locking 1.5 XLM per account. The
+relayer's sequence number is shared with payments, so a payment landing between the two
+steps makes setup fail with "try again". Payees that are classic accounts (school,
+landlord) still need their own `MUSDC` trustline; the demo seed adds those with the CLI.
 
 ## 9. Event indexer
 

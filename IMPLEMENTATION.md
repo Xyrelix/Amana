@@ -395,6 +395,7 @@ day before it was registered; anything older than RPC's window is not recoverabl
 | `GET /api/vaults/:id` | the registered vault (sender, recipient key) |
 | `GET /api/vaults/:id/state` | live balance, rules and spent per rule, read from the chain |
 | `POST /api/vaults/:id/payees` | remember a payee to look up |
+| `GET /api/vaults/:id/account`, `POST /api/vaults/:id/account` | the recipient's own account: status; sponsored setup (prepare, then submit the signed hash) |
 | `POST /api/relay/prepare` | the payload the recipient signs |
 | `POST /api/relay/transfer` | relay a signed recipient payment |
 | `POST /api/requests`, `GET /api/requests` | approval flow |

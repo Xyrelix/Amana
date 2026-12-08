@@ -44,7 +44,7 @@ senders still face the same issues:
 | Soroban custom account (`__check_auth`) | Spending policy enforced at the account level, so it can't be bypassed from the app | Built |
 | Relayer / fee sponsorship | Recipient signs only; the relayer pays fees | Built |
 | Path payments | Sender pays in pounds; funds land in the vault as the settlement asset | Built |
-| Sponsored reserves | Recipient account and trustline need no XLM from the recipient | Planned |
+| Sponsored reserves | Recipient account and trustline need no XLM from the recipient | Built |
 | Anchors (SEP-24) | Cash-out to local currency | Simulated |
 
 ## Architecture
@@ -127,7 +127,7 @@ public key, then add rules and money as in steps 1 to 3.
 | Sender console (create vault, rules, funding, approvals) | Done. Tested end to end with an emulated Freighter; the real extension popup is not yet tested |
 | Recipient app (key, pay, ask sender, pay approved) | Done. The key is kept in browser storage for now |
 | Path-payment funding | Done. Pay in GBPT; Stellar converts to MUSDC, with a live quote and 1% price protection |
-| Sponsored reserves | Not built |
+| Sponsored reserves | Done. The relayer creates the recipient's own account (allowance and cash-out) with 0 XLM and a MUSDC trustline, and sponsors both reserves; the recipient signs once. Payees (school, landlord) still add their own trustline |
 | Event indexer and payment history | Done. Read from the chain on demand and kept in Postgres past RPC's one-week window |
 | SEP-24 cash-out | Simulated on testnet |
 | Multi-recipient households | Roadmap |
@@ -152,6 +152,7 @@ script documents its inputs at the top:
 - `scripts/approve-test.mjs` the approval flow and its verification rules
 - `scripts/vault-test.mjs`, `scripts/vault-api-test.mjs` vault creation, registration and live state
 - `scripts/convert-test.mjs` funding from pounds: conversion, exact amounts, price protection
+- `scripts/onboard-test.mjs` sponsored setup of a brand-new recipient account that never holds XLM
 
 ## License
 
